@@ -109,8 +109,8 @@ function MessageContent({ content, onOpenFile }) {
     const byAttribute = info.match(new RegExp("(?:filename|file)\\s*=\\s*[\"']?([^\"'\\s]+)", "i"));
     const byExtension = info.match(new RegExp("\\b([\\w.-]+\\.(?:html?|css|js|jsx|ts|tsx|json|py|md|svg))\\b", "i"));
     const filename = (byAttribute || byExtension)?.[1] || "";
-    const language = info.split(/\\s+/)[0]?.toLowerCase() || "text";
-    if (language === "html" || /\\.html?$/i.test(filename)) parts.push({ type: "html", filename: filename || "index.html", code, language });
+    const language = info.split(/\s+/)[0]?.toLowerCase() || "text";
+    if (language === "html" || /\.html?$/i.test(filename)) parts.push({ type: "html", filename: filename || "index.html", code, language });
     else if (filename) parts.push({ type: "file", filename, code, language });
     else parts.push({ type: "code", code, language });
     cursor = pattern.lastIndex;
