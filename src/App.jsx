@@ -107,7 +107,7 @@ export default function App() {
       const attr = info.match(new RegExp("(?:filename|file)\\s*=\\s*[\"']?([^\"'\\s]+)", "i"));
       const ext = info.match(new RegExp("\\b([\\w.-]+\\.(?:html?|css|js|jsx|ts|tsx|json|py|md|svg))\\b", "i"));
       const filename = (attr || ext)?.[1] || "";
-      const code = match[2].replace(/\\n$/, "");
+      const code = match[2].replace(/\n$/, "");
       if (filename === fileViewer.filename && code !== fileViewer.code) {
         setFileViewer((current) => current?.filename === filename ? { ...current, code } : current);
         break;
