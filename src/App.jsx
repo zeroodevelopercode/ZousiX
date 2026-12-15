@@ -117,16 +117,16 @@ export default function App() {
           <div className="message-list">{messages.map((message, index) => <article className={message.role === "user" ? "user-message" : "assistant-message"} key={index}>{message.content}</article>)}{sending && <p className="connection-note">ZousiX sedang berpikir...</p>}</div>}
       </section>
 
-      <div className="composer-dock">
-        <button className="composer-plus" type="button" aria-label="Lampiran" aria-expanded={toolsOpen} onClick={() => setToolsOpen((open) => !open)}><PlusIcon /></button>
-        {toolsOpen && <div className="tools-popover">Lampiran akan tersedia segera.</div>}
-        <form className="composer" onSubmit={sendMessage}>
-          <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); if (prompt.trim()) sendMessage(event); }
-          }} placeholder="Tulis pesan untuk ZousiX..." rows={1} aria-label="Pesan untuk ZousiX" />
-          <button className="composer-send" type="submit" aria-label="Kirim pesan" disabled={!prompt.trim() || sending}><SendIcon /></button>
-        </form>
-      </div>
+      <form className="composer-dock" onSubmit={sendMessage}>
+        <div className="composer-plus-wrap">
+          <button className="composer-plus" type="button" aria-label="Lampiran" aria-expanded={toolsOpen} onClick={() => setToolsOpen((open) => !open)}><PlusIcon /></button>
+          {toolsOpen && <div className="tools-popover">Lampiran akan tersedia segera.</div>}
+        </div>
+        <textarea className="composer-input" value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => {
+          if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); if (prompt.trim()) sendMessage(event); }
+        }} placeholder="Tulis pesan untuk ZousiX..." rows={1} aria-label="Pesan untuk ZousiX" />
+        <button className="composer-send" type="submit" aria-label="Kirim pesan" disabled={!prompt.trim() || sending}><SendIcon /></button>
+      </form>
     </main>
   );
 }
