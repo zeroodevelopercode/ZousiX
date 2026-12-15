@@ -50,8 +50,12 @@ export default function App() {
     const baseHeight = viewport <= 390 ? 46 : viewport <= 700 ? 50 : 54;
     const baseGap = viewport <= 390 ? 7 : viewport <= 700 ? 9 : 11;
     const dockWidth = dock.getBoundingClientRect().width;
-    const initialTextWidth = dockWidth - baseHeight * 2 - baseGap * 2;
-    const wideTextWidth = Math.max(120, viewport - (viewport <= 390 ? 16 : viewport <= 700 ? 20 : 24) - (viewport <= 390 ? 12 : 14) - 128);
+    const initialInputPadding = viewport <= 390 ? 26 : viewport <= 700 ? 30 : 38;
+    const initialTextWidth = dockWidth - baseHeight * 2 - baseGap * 2 - initialInputPadding;
+    const stageMargins = viewport <= 390 ? 16 : viewport <= 700 ? 20 : 24;
+    const stageCardPadding = viewport <= 390 ? 12 : viewport <= 700 ? 14 : 14;
+    const stageInputPadding = viewport <= 390 ? 108 : viewport <= 700 ? 116 : 128;
+    const wideTextWidth = Math.max(120, viewport - stageMargins - stageCardPadding - stageInputPadding);
 
     const styles = window.getComputedStyle(input);
     const measure = (width) => {
