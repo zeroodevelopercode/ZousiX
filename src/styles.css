@@ -497,3 +497,20 @@ html, body, #root { height: 100%; overflow: hidden; }
   z-index: 9999 !important;
   background: var(--bg);
 }
+
+
+/* Sidebar is a full-screen layer: hide the floating header while it is open. */
+.topbar.is-sidebar-open {
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+.sidebar-layer { z-index: 10000 !important; }
+.settings-layer { z-index: 10010 !important; }
+.skill-import { display:flex;flex-direction:column;gap:9px;margin-top:22px;padding-top:18px;border-top:1px solid #35465d; }
+.skill-import label { color:#d8c8a9;font-size:12px;font-weight:600; }
+.skill-import input { width:100%;min-width:0;padding:12px 13px;border:1px solid #40516a;border-radius:12px;outline:none;color:#f3eee4;background:#101d30;font:inherit;font-size:12px; }
+.skill-import input:focus { border-color:#c6ad83; }
+.skill-import button { min-height:42px;border:0;border-radius:12px;color:#17243a;background:#e9dfcc;font-size:13px;font-weight:600; }
+.skill-import button:disabled { opacity:.55; }
+.skill-error { margin:0;color:#f0a49b;font-size:12px;line-height:1.5; }
