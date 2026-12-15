@@ -13,6 +13,29 @@ const CHAT_STORAGE_KEY = "zousix.conversations.v1";
 const ACTIVE_CHAT_KEY = "zousix.activeConversation.v1";
 function makeChatId() { return globalThis.crypto?.randomUUID?.() || ("chat-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8)); }
 function makeChatTitle(value) { const title = String(value || "").trim().replace(/\s+/g, " "); return title.length > 48 ? title.slice(0, 47).trimEnd() + "…" : title; }
+function ActivityDots() { return <span className="activity-dots" aria-label="Sedang mengetik"><i /><i /><i /></span>; }
+function MessageContent({ content, onOpenFile }) {
+  const parts = [];
+  const pattern = new RegExp("\\x60{3}([^\\n]*)\\n([\\s\\S]*?)(?:\\x60{3}|$)", "g");
+  let cursor = 0;
+  let match;
+  while ((match = pattern.exec(content)) !== null) {
+    if (match.index > cursor) parts.push({ type: "text", value: content.slice(cursor, match.index) });
+    const info = match[1].trim();
+    const code = match[2].replace(/\\n$/, "");
+    const filenameMatch = info.match(/(?:filename|file)\\s*=\\s*["']?([^"'\\s]+)/i) || info.match(/\\b([\\w.-]+\\.(?:html?|css|js|jsx|ts|tsx|json|py|md|svg))\\b/i);
+    const filename = filenameMatch?.[1] || "";
+    if (filename) parts.push({ type: "file", filename, code, language: info.split(/\\s+/)[0] || "text" });
+    else parts.push({ type: "code", code, language: info.split(/\\s+/)[0] || "text" });
+    cursor = pattern.lastIndex;
+  }
+  if (cursor < content.length) parts.push({ type: "text", value: content.slice(cursor) });
+  return <div className="message-content">{parts.map((part, index) => {
+    if (part.type === "file") return <button className="generated-file-card" key={index} type="button" onClick={() => onOpenFile({ filename: part.filename, code: part.code, language: part.language })}><span className="generated-file-icon">{"</>"}</span><span className="generated-file-meta"><strong>{part.filename}</strong><small>{part.language.toUpperCase()} · Buka file</small></span><span className="generated-file-arrow">↗</span></button>;
+    if (part.type === "code") return <pre className="message-code" key={index}><code>{part.code}</code></pre>;
+    return <span className="message-prose" key={index}>{part.value}</span>;
+  })}</div>;
+}
 function PlusIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>; }
 function ChevronIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>; }
 function CheckIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>; }
