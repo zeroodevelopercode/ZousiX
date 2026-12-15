@@ -103,6 +103,28 @@ export default function App() {
     };
   }, []);
 
+  // Android Chrome dapat menggeser visual viewport saat keyboard terbuka.
+  // Kompensasi offsetTop agar header tetap berada di tepi atas area yang benar-benar terlihat.
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const updateVisibleTop = () => {
+      const offset = viewport ? viewport.offsetTop : 0;
+      document.documentElement.style.setProperty("--visual-viewport-offset", `${Math.max(0, offset)}px`);
+    };
+    updateVisibleTop();
+    viewport?.addEventListener("resize", updateVisibleTop);
+    viewport?.addEventListener("scroll", updateVisibleTop);
+    window.addEventListener("scroll", updateVisibleTop, { passive: true });
+    window.addEventListener("resize", updateVisibleTop);
+    return () => {
+      viewport?.removeEventListener("resize", updateVisibleTop);
+      viewport?.removeEventListener("scroll", updateVisibleTop);
+      window.removeEventListener("scroll", updateVisibleTop);
+      window.removeEventListener("resize", updateVisibleTop);
+      document.documentElement.style.removeProperty("--visual-viewport-offset");
+    };
+  }, []);
+
   // Kartu terbuka saat input fokus, ada teks, atau salah satu menu (+ / model) terbuka.
   // Tertutup = kembali jadi pil kecil.
   const composerOpen = focused || prompt.length > 0 || toolsOpen || modelOpen;
