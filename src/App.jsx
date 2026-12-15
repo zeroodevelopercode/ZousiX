@@ -41,11 +41,8 @@ export default function App() {
     if (!input || !dock) return;
 
     const baseHeight = window.innerWidth <= 390 ? 46 : window.innerWidth <= 700 ? 50 : 54;
-    const plus = dock.querySelector(".composer-plus");
-    const send = dock.querySelector(".composer-send");
-    const dockStyles = window.getComputedStyle(dock);
-    const gap = Number.parseFloat(dockStyles.columnGap) || 8;
-    const collapsedWidth = dock.clientWidth - (plus?.offsetWidth || baseHeight) - (send?.offsetWidth || baseHeight) - gap * 2;
+    const gap = window.innerWidth <= 390 ? 7 : window.innerWidth <= 700 ? 9 : 11;
+    const collapsedWidth = dock.getBoundingClientRect().width - baseHeight * 2 - gap * 2;
 
     const measure = document.createElement("textarea");
     const inputStyles = window.getComputedStyle(input);
