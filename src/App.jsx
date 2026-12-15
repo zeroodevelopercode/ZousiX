@@ -62,27 +62,29 @@ export default function App() {
         )}
       </section>
 
-      <form className="composer" onSubmit={sendMessage}>
-        <button className="composer-icon plus-button" type="button" aria-label="Lampiran" aria-expanded={toolsOpen} onClick={() => setToolsOpen((open) => !open)}><PlusIcon /></button>
+      <div className="composer-dock">
+        <button className="composer-plus" type="button" aria-label="Lampiran" aria-expanded={toolsOpen} onClick={() => setToolsOpen((open) => !open)}><PlusIcon /></button>
         {toolsOpen && <div className="tools-popover">Lampiran akan tersedia segera.</div>}
-        <textarea
-          value={prompt}
-          onChange={(event) => setPrompt(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
-              event.preventDefault();
-              if (prompt.trim()) sendMessage(event);
-            }
-          }}
-          placeholder="Tahan untuk bicara"
-          rows={1}
-          aria-label="Pesan untuk ZousiX"
-        />
-        <button className="composer-icon mic-button" type="button" aria-label="Mikrofon"><MicIcon /></button>
-        <button className={`voice-button ${prompt.trim() ? "is-send" : ""}`} type="submit" aria-label={prompt.trim() ? "Kirim pesan" : "Voice mode"}>
-          {prompt.trim() ? <span className="send-arrow">↑</span> : <WaveIcon />}
-        </button>
-      </form>
+        <form className="composer" onSubmit={sendMessage}>
+          <textarea
+            value={prompt}
+            onChange={(event) => setPrompt(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                if (prompt.trim()) sendMessage(event);
+              }
+            }}
+            placeholder="Tulis pesan untuk ZousiX..."
+            rows={1}
+            aria-label="Pesan untuk ZousiX"
+          />
+          <button className="composer-icon mic-button" type="button" aria-label="Mikrofon"><MicIcon /></button>
+          <button className={`voice-button ${prompt.trim() ? "is-send" : ""}`} type="submit" aria-label={prompt.trim() ? "Kirim pesan" : "Voice mode"}>
+            {prompt.trim() ? <span className="send-arrow">↑</span> : <WaveIcon />}
+          </button>
+        </form>
+      </div>
     </main>
   );
 }
