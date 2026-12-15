@@ -142,12 +142,41 @@ app.post("/api/chat", async (req, res) => {
       try { const parsed = JSON.parse(errorText); errorMessage = parsed.error?.message || parsed.message || errorMessage; } catch {}
       return res.status(response.status).json({ error: errorMessage });
     }
-    if (!response.body) return res.status(502).json({ error: "Provider tidak menyediakan streaming." });
+    if (!response.body) return res.status(502).json({ error: "Provider tidak mengirim response body." });
+    const contentType = response.headers.get("content-type") || "";
     res.status(200);
     res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
     res.setHeader("Cache-Control", "no-cache, no-transform");
     res.setHeader("Connection", "keep-alive");
     res.setHeader("X-Accel-Buffering", "no");
+
+    // Sebagian endpoint kompatibel OpenAI tetap mengembalikan JSON biasa walau stream:true.
+    // Normalisasi JSON tersebut menjadi SSE agar frontend menerima kedua format.
+    if (!contentType.includes("text/event-stream")) {
+      const raw = await response.text();
+      let parsed;
+      try { parsed = JSON.parse(raw); } catch { parsed = null; }
+      if (parsed?.error) {
+        if (!res.destroyed) {
+          res.status(502).json({ error: parsed.error.message || parsed.message || "Provider mengembalikan error." });
+        }
+        return;
+      }
+      const choice = parsed?.choices?.[0];
+      const content = choice?.message?.content ?? choice?.text ?? parsed?.output_text ?? parsed?.response ?? parsed?.content;
+      const text = typeof content === "string"
+        ? content
+        : Array.isArray(content) ? content.map((part) => typeof part === "string" ? part : part?.text || "").join("") : "";
+      if (!text.trim()) {
+        if (!res.destroyed) res.status(502).json({ error: "Provider merespons HTTP 200 tetapi tidak menyertakan isi jawaban." });
+        return;
+      }
+      res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\\n\\n`);
+      res.write("data: [DONE]\\n\\n");
+      res.end();
+      return;
+    }
+
     const reader = response.body.getReader();
     try {
       while (true) {
