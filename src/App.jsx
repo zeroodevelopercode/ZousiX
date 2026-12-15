@@ -19,7 +19,7 @@ function SidebarIcon({ type }) {
 
 export default function App() {
   const [prompt, setPrompt] = useState("");
-  const [composerExpanded, setComposerExpanded] = useState(false);
+  const [composerStage, setComposerStage] = useState(0);
   const [messages, setMessages] = useState([]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuClosing, setMenuClosing] = useState(false);
@@ -40,34 +40,58 @@ export default function App() {
     const dock = document.querySelector(".composer-dock");
     if (!input || !dock) return;
 
-    const baseHeight = window.innerWidth <= 390 ? 46 : window.innerWidth <= 700 ? 50 : 54;
-    const gap = window.innerWidth <= 390 ? 7 : window.innerWidth <= 700 ? 9 : 11;
-    const collapsedWidth = dock.getBoundingClientRect().width - baseHeight * 2 - gap * 2;
+    if (!prompt) {
+      input.style.height = "";
+      setComposerStage(0);
+      return;
+    }
 
-    const measure = document.createElement("textarea");
-    const inputStyles = window.getComputedStyle(input);
-    measure.className = "composer-input";
-    measure.value = prompt;
-    measure.setAttribute("aria-hidden", "true");
-    Object.assign(measure.style, {
-      position: "fixed", left: "-10000px", top: "0", visibility: "hidden",
-      width: `${collapsedWidth}px`, height: "auto", minHeight: `${baseHeight}px`,
-      maxHeight: "none", padding: window.innerWidth <= 390 ? "12px 13px" : window.innerWidth <= 700 ? "14px 15px" : "16px 19px",
-      overflow: "hidden", boxSizing: "border-box"
-    });
-    measure.style.font = inputStyles.font;
-    measure.style.fontSize = inputStyles.fontSize;
-    measure.style.lineHeight = inputStyles.lineHeight;
-    document.body.appendChild(measure);
-    const shouldExpand = Boolean(prompt) && measure.scrollHeight > measure.clientHeight + 1;
-    measure.remove();
+    const viewport = window.innerWidth;
+    const baseHeight = viewport <= 390 ? 46 : viewport <= 700 ? 50 : 54;
+    const baseGap = viewport <= 390 ? 7 : viewport <= 700 ? 9 : 11;
+    const dockWidth = dock.getBoundingClientRect().width;
+    const initialTextWidth = dockWidth - baseHeight * 2 - baseGap * 2;
+    const wideTextWidth = Math.max(120, window.innerWidth - (viewport <= 390 ? 32 : 48) - 20 - 44 - 8 - 44 - 8);
 
-    setComposerExpanded((expanded) => expanded !== shouldExpand ? shouldExpand : expanded);
+    const styles = window.getComputedStyle(input);
+    const measure = (width) => {
+      const probe = document.createElement("textarea");
+      probe.value = prompt;
+      Object.assign(probe.style, {
+        position: "fixed", left: "-10000px", top: "0", visibility: "hidden",
+        display: "block", width: `${width}px`, height: "auto",
+        minHeight: "0", maxHeight: "none", padding: "0",
+        border: "0", boxSizing: "content-box", overflow: "hidden",
+        whiteSpace: "pre-wrap", overflowWrap: "break-word",
+        fontFamily: styles.fontFamily, fontSize: styles.fontSize,
+        fontWeight: styles.fontWeight, letterSpacing: styles.letterSpacing,
+        lineHeight: styles.lineHeight
+      });
+      document.body.appendChild(probe);
+      const height = probe.scrollHeight;
+      probe.remove();
+      return height;
+    };
+
+    const oneLine = Number.parseFloat(styles.lineHeight) || 21;
+    const initialOverflow = measure(initialTextWidth) > oneLine + 1;
+    const wideOverflow = measure(wideTextWidth) > oneLine + 1;
+    const nextStage = composerStage === 0
+      ? (initialOverflow ? (wideOverflow ? 2 : 1) : 0)
+      : composerStage === 1
+        ? (wideOverflow ? 2 : (initialOverflow ? 1 : 0))
+        : (wideOverflow ? 2 : (initialOverflow ? 1 : 0));
+
+    if (nextStage !== composerStage) setComposerStage(nextStage);
 
     input.style.height = "auto";
-    if (shouldExpand) input.style.height = `${Math.min(input.scrollHeight, 120)}px`;
-    else input.style.height = "";
-  }, [prompt, composerExpanded]);
+    if (nextStage === 2) {
+      const probeHeight = measure(wideTextWidth);
+      input.style.height = `${Math.min(120, Math.max(2 * oneLine, probeHeight))}px`;
+    } else {
+      input.style.height = "";
+    }
+  }, [prompt, composerStage]);
 
   useEffect(() => {
     const container = conversationRef.current;
@@ -104,7 +128,7 @@ export default function App() {
     const content = prompt.trim();
     if (!content || sending) return;
     setMessages((items) => [...items, { role: "user", content }]);
-    setPrompt(""); setSending(true);
+    setPrompt(""); setComposerStage(0); setSending(true);
     try {
       const response = await fetch(`${API_BASE}/api/chat`, {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -162,7 +186,7 @@ export default function App() {
           <div className="message-list">{messages.map((message, index) => <article className={message.role === "user" ? "user-message" : "assistant-message"} key={index}>{message.content}</article>)}{sending && <p className="connection-note">ZousiX sedang berpikir...</p>}</div>}
       </section>
 
-      <form className={`composer-dock ${composerExpanded ? "is-expanded" : ""}`} onSubmit={sendMessage}>
+      <form className={`composer-dock composer-stage-${composerStage}`} onSubmit={sendMessage}>
         <div className="composer-plus-wrap">
           <button className="composer-plus" type="button" aria-label="Lampiran" aria-expanded={toolsOpen} onClick={() => setToolsOpen((open) => !open)}><PlusIcon /></button>
           {toolsOpen && <div className="tools-popover">Lampiran akan tersedia segera.</div>}
