@@ -417,3 +417,36 @@ html, body, #root { height: 100%; overflow: hidden; }
   .conversation.has-messages { padding-top:92px; }
 }
 @media (max-width:390px) { .topbar { left:16px;right:16px; } }
+
+
+/* Header stays in the app's layout while the keyboard resizes the visual viewport. */
+.app-shell { min-height: 0; }
+.topbar {
+  position: sticky;
+  top: 0;
+  left: auto;
+  right: auto;
+  width: 100%;
+  flex: 0 0 38px;
+  height: 38px;
+  margin-top: max(18px, calc(env(safe-area-inset-top) + 10px));
+  padding-top: 0;
+  transform: none;
+  will-change: auto;
+  z-index: 12;
+}
+.topbar .conversation-indicator { top: 50%; }
+.indicator-avatar svg {
+  width: 20px;
+  height: 20px;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.indicator-avatar svg g { fill: none; }
+@media (max-width:700px) {
+  .topbar { left:auto;right:auto;width:100%; }
+}
