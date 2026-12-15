@@ -514,3 +514,27 @@ html, body, #root { height: 100%; overflow: hidden; }
 .skill-import button { min-height:42px;border:0;border-radius:12px;color:#17243a;background:#e9dfcc;font-size:13px;font-weight:600; }
 .skill-import button:disabled { opacity:.55; }
 .skill-error { margin:0;color:#f0a49b;font-size:12px;line-height:1.5; }
+
+
+/* Markdown formatting in assistant messages */
+.markdown-body { display:block;min-width:0; }
+.markdown-body p { margin:0 0 13px; }
+.markdown-body p:last-child { margin-bottom:0; }
+.markdown-body h3,.markdown-body h4,.markdown-body h5 { margin:17px 0 9px;color:#f3eee4;font-weight:650;line-height:1.4; }
+.markdown-body h3 { font-size:18px; }
+.markdown-body h4 { font-size:16px; }
+.markdown-body h5 { font-size:14px; }
+.markdown-body ul,.markdown-body ol { margin:8px 0 15px;padding-left:23px; }
+.markdown-body li { margin:5px 0;padding-left:3px; }
+.markdown-body strong { color:#fff;font-weight:700; }
+.markdown-body em { font-style:italic; }
+.markdown-body del { opacity:.72; }
+.inline-code { padding:2px 5px;border:1px solid #34445a;border-radius:5px;color:#e9dfcc;background:#0d1727;font: .9em ui-monospace,SFMono-Regular,Consolas,monospace; }
+
+/* The code viewer owns the screen while open; keep the fixed app header out of it. */
+.topbar.is-file-viewer-open {
+  visibility:hidden !important;
+  opacity:0 !important;
+  pointer-events:none !important;
+}
+.file-viewer-backdrop { z-index:10020 !important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);background:rgba(2,7,15,.7); }
