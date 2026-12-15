@@ -180,7 +180,9 @@ button:focus-visible { outline: 2px solid #c6ad83; outline-offset: 3px; }
   border: 1px solid #34445a; border-radius: 15px; color: #d5d5d5; background: #1b2a40;
   box-shadow: 0 12px 35px rgba(0,0,0,.35); font-size: 12px; white-space: nowrap;
 }
-@keyframes plus-dock-in { from { transform: translate(-12px,-9px) scale(.9); } to { transform: translate(0,0) scale(1); } }\n@keyframes send-dock-in { from { transform: translateY(-7px) scale(.94); } to { transform: translateY(0) scale(1); } }\n@keyframes welcome-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes plus-dock-in { from { transform: translate(-12px,-9px) scale(.9); } to { transform: translate(0,0) scale(1); } }
+@keyframes send-dock-in { from { transform: translateY(-7px) scale(.94); } to { transform: translateY(0) scale(1); } }
+@keyframes welcome-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes mark-turn { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 @keyframes sidebar-backdrop { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sidebar-backdrop-out { from { opacity: 1; } to { opacity: 0; } }
@@ -196,7 +198,11 @@ button:focus-visible { outline: 2px solid #c6ad83; outline-offset: 3px; }
   .welcome-symbol svg { width: 54px; height: 54px; }
   .welcome h1 { font-size: clamp(20px, 4.2vw, 24px); }
   .composer-dock { right: 18px; bottom: max(20px, env(safe-area-inset-bottom)); left: 18px; grid-template-columns: 50px minmax(0, 1fr) 50px; grid-template-rows: 50px; gap: 9px; }
-  .composer-dock.is-expanded { grid-template-columns: minmax(0, 1fr) 44px 44px; grid-template-rows: minmax(40px, auto) 44px; gap: 8px; padding: 9px; }
+  .composer-dock.composer-stage-1 { left: 10px; right: 10px; grid-template-rows: 50px; }
+  .composer-dock.composer-stage-1 .composer-input { height: 50px; min-height: 50px; padding-left: 58px; padding-right: 58px; }
+  .composer-dock.composer-stage-1 .composer-plus, .composer-dock.composer-stage-1 .composer-send { width: 46px; height: 46px; }
+  .composer-dock.composer-stage-2 { left: 10px; right: 10px; grid-template-columns: minmax(0,1fr) 44px 44px; grid-template-rows: minmax(44px,auto) 44px; } 
+  .composer-dock.composer-stage-2 .composer-input { padding-left: 58px; padding-right: 58px; }
   .composer-input { height: 50px; min-height: 50px; padding: 14px 15px; font-size: 14px; }
   .composer-plus { width: 50px; height: 50px; flex-basis: 50px; }
   .composer-send { width: 50px; height: 50px; flex-basis: 50px; }
@@ -209,9 +215,11 @@ button:focus-visible { outline: 2px solid #c6ad83; outline-offset: 3px; }
   .app-shell { padding-right: 16px; padding-left: 16px; }
   .topbar { left: 16px; right: 16px; }
   .composer-dock { right: 12px; left: 12px; grid-template-columns: 46px minmax(0, 1fr) 46px; grid-template-rows: 46px; gap: 7px; }
-  .composer-dock.is-expanded { grid-template-columns: minmax(0, 1fr) 42px 42px; grid-template-rows: minmax(40px, auto) 42px; gap: 7px; padding: 8px; }
-  .composer-dock.is-expanded .composer-plus,
-  .composer-dock.is-expanded .composer-send { width: 42px; height: 42px; }
+  .composer-dock.composer-stage-1 { left: 8px; right: 8px; grid-template-rows: 46px; padding: 6px; }
+  .composer-dock.composer-stage-1 .composer-input { height: 46px; min-height: 46px; padding-left: 54px; padding-right: 54px; }
+  .composer-dock.composer-stage-1 .composer-plus, .composer-dock.composer-stage-1 .composer-send { width: 42px; height: 42px; }
+  .composer-dock.composer-stage-2 { left: 8px; right: 8px; grid-template-columns: minmax(0,1fr) 42px 42px; grid-template-rows: minmax(44px,auto) 42px; gap: 7px; padding: 8px; }
+  .composer-dock.composer-stage-2 .composer-input { padding-left: 54px; padding-right: 54px; }
   .composer-input { height: 46px; min-height: 46px; padding: 12px 13px; font-size: 13px; }
   .composer-plus { width: 46px; height: 46px; flex-basis: 46px; }
   .composer-send { width: 46px; height: 46px; flex-basis: 46px; }
