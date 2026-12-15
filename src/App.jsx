@@ -56,6 +56,7 @@ function SendIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d
 function SparkMark() { return <svg viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="M32 7c8 10 8 17 0 25C24 24 24 17 32 7Z" /><path d="M57 32c-10 8-17 8-25 0 8-8 15-8 25 0Z" /><path d="M32 57c-8-10-8-17 0-25 8 8 8 15 0 25Z" /><path d="M7 32c10-8 17-8 25 0-8 8-15 8-25 0Z" /><path d="M32 25v14M25 32h14" opacity=".7" /></g></svg>; }
 function SidebarIcon({ type }) {
   if (type === "chat") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.5-3A7.5 7.5 0 1 1 20 11.5Z" /></svg>;
+  if (type === "skills") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8L12 2Z" /><path d="m19 15 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z" /></svg>;
   if (type === "settings") return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="m19.4 15 .1.1 1.1 1.8-1.7 2.9-2.1-.5a7.8 7.8 0 0 1-1.7 1l-.6 2.1h-3.4l-.6-2.1a7.8 7.8 0 0 1-1.7-1l-2.1.5L5 16.9l1.1-1.8A7.5 7.5 0 0 1 6 13.2l-2-1.1V8.7l2-1.1a7.5 7.5 0 0 1 .6-1.9L5.5 3.9 7.2 1l2.1.5a7.8 7.8 0 0 1 1.7-1L11.6-1h3.4l.6 2.1a7.8 7.8 0 0 1 1.7 1l2.1-.5 1.7 2.9L20 6.3a7.5 7.5 0 0 1 .6 1.9l2 1.1v3.4l-2 1.1a7.5 7.5 0 0 1-1.2 1.2Z" transform="translate(-1 1) scale(.96)" /></svg>;
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5-6 7 6 7m8-14 6 7-6 7m-2-16-4 18" /></svg>;
 }
@@ -367,7 +368,7 @@ export default function App() {
             <nav className="sidebar-sections" aria-label="Navigasi utama">
               <button className="sidebar-item" style={{ "--item-index": 0 }} type="button" onClick={() => { startNewChat(); closeSidebar(); }}><SidebarIcon type="chat" /><span>Chat baru</span></button>
               <button className="sidebar-item" style={{ "--item-index": 1 }} type="button" onClick={closeSidebar}><SidebarIcon type="code" /><span>Code</span></button>
-              <button className="sidebar-item" style={{ "--item-index": 2 }} type="button" onClick={() => { closeSidebar(); setSkillsOpen(true); }}><SidebarIcon type="settings" /><span>Skills</span></button>
+              <button className="sidebar-item" style={{ "--item-index": 2 }} type="button" onClick={() => { closeSidebar(); setSkillsOpen(true); }}><SidebarIcon type="skills" /><span>Skills</span></button>
             </nav>
             <div className="sidebar-conversations"><div className="sidebar-conversations-heading">Percakapan</div>{conversations.length ? conversations.map((chat) => <button key={chat.id} type="button" className={"sidebar-conversation" + (chat.id === activeConversationId ? " is-active" : "")} onClick={() => openConversation(chat)}><span>{chat.title || "Percakapan baru"}</span></button>) : <p className="sidebar-empty">Belum ada percakapan</p>}</div>
             <button className="sidebar-profile" type="button" aria-label="Profil pengguna" onClick={closeSidebar}><span className="profile-avatar">E</span></button>
