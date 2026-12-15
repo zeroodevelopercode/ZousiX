@@ -98,24 +98,22 @@ button:focus-visible { outline: 2px solid #c6ad83; outline-offset: 3px; }
 }
 .connection-note { margin: 22px 0; color: #aaa99f; text-align: center; font-size: 12px; }
 /* ===================================================================
-   COMPOSER — satu sumber ukuran (CSS variables) dibaca juga oleh JS.
-   Semua tahap (0 → 1 → 2) memakai layout yang SAMA (tombol selalu
-   absolute, input selalu 1 elemen), jadi semua properti bisa
-   di-transisi mulus tanpa "lompatan" saat ganti tahap.
+   COMPOSER — dua keadaan:
+   • tertutup : pil + tombol + / kirim bulat di luar (saat tidak fokus & kosong)
+   • .is-open : kartu seperti input Claude — teks di atas, baris tombol di
+                bawah (+, pill model, kirim). Terbuka saat input diklik.
+   Layout sama di kedua keadaan (tombol selalu absolute), jadi semuanya
+   bisa di-transisi mulus. Ukuran dibaca juga oleh JS lewat CSS variables.
    =================================================================== */
 .composer-dock {
-  /* easing & durasi tunggal supaya semua bagian bergerak serempak */
   --ease: cubic-bezier(.3, .7, .2, 1);
   --dur: .6s;
 
-  /* tahap 0: pil + 2 tombol bulat terpisah */
+  /* tertutup */
   --btn0: 54px; --gap0: 11px; --side0: 24px; --tx0: 19px; --ty: 15px; --fs: 15px; --bottom: 22px;
-  /* tahap 1: melebar, tombol masuk ke dalam kartu */
-  --btn1: 50px; --side1: 12px; --pad1: 7px; --tx1: 64px;
-  /* tahap 2: teks naik, tombol turun ke baris bawah */
-  --btn2: 44px; --m2: 8px; --ty2: 10px;
-  /* tinggi teks tahap 2 (diisi oleh JS) */
-  --text-h: 22px;
+  /* terbuka */
+  --btn2: 44px; --side1: 12px; --pad1: 7px; --m2: 8px; --tx2: 14px; --ty2: 9px; --pill-h: 38px;
+  --text-h: 22px; /* tinggi area teks saat terbuka (diisi JS) */
 
   position: fixed; z-index: 8; display: block; margin: 0;
   left: var(--side0); right: var(--side0);
@@ -129,6 +127,7 @@ button:focus-visible { outline: 2px solid #c6ad83; outline-offset: 3px; }
     padding var(--dur) var(--ease), border-radius var(--dur) var(--ease),
     background-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
+.composer-dock, .composer-dock * { -webkit-tap-highlight-color: transparent; }
 
 .composer-input {
   display: block; width: 100%; min-width: 0; height: var(--btn0); min-height: 0; max-height: none;
@@ -143,11 +142,10 @@ button:focus-visible { outline: 2px solid #c6ad83; outline-offset: 3px; }
     border-radius var(--dur) var(--ease), background-color var(--dur) var(--ease),
     border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
-.composer-dock, .composer-dock * { -webkit-tap-highlight-color: transparent; }
 .composer-input::-webkit-scrollbar { display: none; }
 .composer-input::placeholder { color: #b6b5ad; opacity: 1; }
 
-/* tombol: selalu absolute, jadi hanya left/right/bottom + ukuran yang bergerak */
+/* tombol: selalu absolute -> hanya left/right/bottom + ukuran yang bergerak */
 .composer-plus-wrap {
   position: absolute; z-index: 2; left: 0; bottom: 0;
   transition: left var(--dur) var(--ease), bottom var(--dur) var(--ease);
@@ -156,11 +154,10 @@ button:focus-visible { outline: 2px solid #c6ad83; outline-offset: 3px; }
   display: grid; width: var(--btn0); height: var(--btn0); place-items: center;
   border: 1px solid #40516a; border-radius: 50%; color: #e9dfcc; background: #22334a; cursor: pointer;
   transition: width var(--dur) var(--ease), height var(--dur) var(--ease),
-    transform .3s var(--ease), background-color .3s ease;
+    transform .3s var(--ease), background-color .3s ease, border-color var(--dur) var(--ease);
 }
-.composer-plus svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.composer-plus svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform .35s var(--ease); }
 .composer-plus[aria-expanded="true"] svg { transform: rotate(45deg); }
-.composer-plus svg { transition: transform .35s var(--ease); }
 .composer-plus:active { transform: scale(.92); }
 
 .composer-send {
@@ -175,40 +172,64 @@ button:focus-visible { outline: 2px solid #c6ad83; outline-offset: 3px; }
 .composer-send:active:not(:disabled) { transform: scale(.92); }
 .composer-send:disabled { opacity: .42; transform: scale(.92); cursor: default; }
 
-/* ---------- Tahap 1: melebar dulu, tombol masuk ke dalam kartu ---------- */
-.composer-dock.composer-stage-1 {
-  --m1: calc(var(--pad1) + (var(--btn0) - var(--btn1)) / 2);
-  left: var(--side1); right: var(--side1);
-  padding: var(--pad1); border-radius: 25px; background: #192840;
-  box-shadow: 0 10px 30px rgba(4, 12, 24, .22), inset 0 0 0 1px #40516a;
+/* pill model — hanya terlihat saat kartu terbuka */
+.composer-model-wrap {
+  position: absolute; z-index: 2;
+  left: calc(var(--m2) + var(--btn2) + 8px);
+  bottom: calc(var(--m2) + (var(--btn2) - var(--pill-h)) / 2);
+  max-width: calc(100% - 2 * var(--m2) - 2 * var(--btn2) - 16px);
+  opacity: 0; visibility: hidden; transform: translateY(8px) scale(.94); transform-origin: left bottom;
+  transition: opacity .22s ease, transform var(--dur) var(--ease), visibility 0s linear .22s;
 }
-.composer-stage-1 .composer-input {
-  padding: var(--ty) var(--tx1); border-radius: 18px; background: #22334a;
-  box-shadow: 0 8px 24px rgba(4, 12, 24, 0);
+.composer-model {
+  display: flex; align-items: center; gap: 6px; max-width: 100%; height: var(--pill-h);
+  padding: 0 11px 0 14px; border: 1px solid #40516a; border-radius: 999px;
+  color: #d9d2c3; background: transparent; font: inherit; font-size: 13px; cursor: pointer;
+  transition: background-color .2s ease, transform .25s var(--ease);
 }
-.composer-stage-1 .composer-plus-wrap { left: var(--m1); bottom: var(--m1); }
-.composer-stage-1 .composer-send { right: var(--m1); bottom: var(--m1); }
-.composer-stage-1 .composer-plus, .composer-stage-1 .composer-send { width: var(--btn1); height: var(--btn1); }
+.composer-model span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-model svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .3s var(--ease); }
+.composer-model[aria-expanded="true"] svg { transform: rotate(180deg); }
+.composer-model:active { background: #22334a; transform: scale(.96); }
 
-/* ---------- Tahap 2: teks naik 2 baris, tombol turun ke baris bawah ----------
-   Lebar area teks SAMA dengan tahap 1 (sisi, padding, tx1 identik), jadi teks
-   hanya naik lurus ke atas tanpa ter-wrap ulang -> tidak ada lonjakan tinggi. */
-.composer-dock.composer-stage-2 {
+/* ---------- Terbuka: kartu seperti input Claude ---------- */
+.composer-dock.is-open {
   left: var(--side1); right: var(--side1);
   padding: var(--pad1) var(--pad1) calc(var(--m2) + var(--btn2) + 6px);
   border-radius: 24px; background: #192840;
-  box-shadow: 0 10px 30px rgba(4, 12, 24, .24), inset 0 0 0 1px #40516a;
+  box-shadow: 0 10px 30px rgba(4, 12, 24, .26), inset 0 0 0 1px #40516a;
 }
-.composer-stage-2 .composer-input {
+.is-open .composer-input {
   height: calc(var(--text-h) + 2 * var(--ty2) + 2px);
-  padding: var(--ty2) var(--tx1);
+  padding: var(--ty2) var(--tx2);
   border-color: rgba(64, 81, 106, 0); border-radius: 14px;
   background: rgba(34, 51, 74, 0); box-shadow: 0 8px 24px rgba(4, 12, 24, 0);
 }
-/* tombol + meluncur ke sisi tombol kirim */
-.composer-stage-2 .composer-plus-wrap { left: calc(100% - var(--m2) - 2 * var(--btn2) - 8px); bottom: var(--m2); }
-.composer-stage-2 .composer-send { right: var(--m2); bottom: var(--m2); }
-.composer-stage-2 .composer-plus, .composer-stage-2 .composer-send { width: var(--btn2); height: var(--btn2); }
+.is-open .composer-plus-wrap { left: var(--m2); bottom: var(--m2); }
+.is-open .composer-send { right: var(--m2); bottom: var(--m2); }
+.is-open .composer-plus, .is-open .composer-send { width: var(--btn2); height: var(--btn2); }
+.is-open .composer-plus { border-color: rgba(64, 81, 106, 0); background: rgba(34, 51, 74, .0); }
+.is-open .composer-model-wrap {
+  opacity: 1; visibility: visible; transform: none;
+  transition: opacity .3s ease .15s, transform var(--dur) var(--ease) .1s, visibility 0s;
+}
+
+/* popover */
+.model-popover {
+  position: absolute; z-index: 10; bottom: calc(100% + 10px); left: 0;
+  width: min(270px, calc(100vw - 32px)); max-height: min(320px, 50vh); overflow-y: auto; padding: 6px;
+  border: 1px solid #34445a; border-radius: 16px; background: #1b2a40;
+  box-shadow: 0 12px 35px rgba(0, 0, 0, .35); transform-origin: bottom left;
+  animation: tools-pop .22s var(--ease) both; scrollbar-width: thin;
+}
+.model-option {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%;
+  padding: 10px 12px; border: 0; border-radius: 11px; color: #cfd2d6; background: transparent;
+  font: inherit; font-size: 13px; text-align: left; cursor: pointer; transition: background-color .15s ease;
+}
+.model-option:active { background: #22334a; }
+.model-option[aria-checked="true"] { color: #f3eee4; background: #22334a; }
+.model-option svg { flex: none; width: 16px; height: 16px; fill: none; stroke: #e9dfcc; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 
 .tools-popover {
   position: absolute; z-index: 10; bottom: calc(100% + 10px); left: 0; padding: 13px 15px; transform-origin: bottom left; animation: tools-pop .22s var(--ease, ease) both;
@@ -275,15 +296,13 @@ button:focus-visible { outline: 2px solid #c6ad83; outline-offset: 3px; }
 @media (max-width: 700px) {
   .composer-dock {
     --btn0: 50px; --gap0: 9px; --side0: 18px; --tx0: 15px; --ty: 14px; --fs: 14px; --bottom: 20px;
-    --btn1: 46px; --side1: 10px; --pad1: 7px; --tx1: 58px;
-    --btn2: 44px; --m2: 8px;
+    --btn2: 44px; --side1: 10px; --pad1: 7px; --m2: 8px; --tx2: 14px; --pill-h: 38px;
   }
 }
 @media (max-width: 390px) {
   .composer-dock {
     --btn0: 46px; --gap0: 7px; --side0: 12px; --tx0: 13px; --ty: 12px; --fs: 13px;
-    --btn1: 42px; --side1: 8px; --pad1: 6px; --tx1: 54px;
-    --btn2: 42px; --m2: 7px;
+    --btn2: 42px; --side1: 8px; --pad1: 6px; --m2: 7px; --tx2: 13px; --pill-h: 36px;
   }
 }
 @keyframes tools-pop { from { opacity: 0; transform: translateY(6px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }

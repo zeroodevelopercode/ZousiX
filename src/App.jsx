@@ -9,6 +9,12 @@ const MODELS = [
 function MenuIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h11M4 17h16" /></svg>; }
 function GhostIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V10a7 7 0 0 1 14 0v9l-3-2-4 2-4-2-3 2Z" /><path d="M9 10h.01M15 10h.01" /></svg>; }
 function PlusIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>; }
+function ChevronIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>; }
+function CheckIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>; }
+function prettyModel(id) {
+  const upper = new Set(["gpt", "glm"]);
+  return id.split("-").map((part) => upper.has(part) ? part.toUpperCase() : part.charAt(0).toUpperCase() + part.slice(1)).join(" ");
+}
 function SendIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6" /></svg>; }
 function SparkMark() { return <svg viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="M32 7c8 10 8 17 0 25C24 24 24 17 32 7Z" /><path d="M57 32c-10 8-17 8-25 0 8-8 15-8 25 0Z" /><path d="M32 57c-8-10-8-17 0-25 8 8 8 15 0 25Z" /><path d="M7 32c10-8 17-8 25 0-8 8-15 8-25 0Z" /><path d="M32 25v14M25 32h14" opacity=".7" /></g></svg>; }
 function SidebarIcon({ type }) {
@@ -19,7 +25,8 @@ function SidebarIcon({ type }) {
 
 export default function App() {
   const [prompt, setPrompt] = useState("");
-  const [composerStage, setComposerStage] = useState(0);
+  const [focused, setFocused] = useState(false);
+  const [modelOpen, setModelOpen] = useState(false);
   const [viewportW, setViewportW] = useState(() => document.documentElement.clientWidth);
   const [messages, setMessages] = useState([]);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -50,17 +57,38 @@ export default function App() {
     };
   }, []);
 
-  // Menentukan tahap composer (0 = pil, 1 = melebar, 2 = teks naik + tombol turun)
-  // dan tinggi teks untuk tahap 2. Semua ukuran dibaca dari CSS variables di
-  // .composer-dock, jadi CSS dan JS tidak pernah selisih.
-  // useLayoutEffect: tahap diputuskan sebelum browser menggambar frame -> tidak ada kedipan.
+  // Kartu terbuka saat input fokus, ada teks, atau salah satu menu (+ / model) terbuka.
+  // Tertutup = kembali jadi pil kecil.
+  const composerOpen = focused || prompt.length > 0 || toolsOpen || modelOpen;
+
+  // Menutup menu saat tap di luar composer atau menekan Escape.
+  useEffect(() => {
+    if (!toolsOpen && !modelOpen) return;
+    const close = () => { setToolsOpen(false); setModelOpen(false); };
+    const onPointerDown = (event) => { if (!dockRef.current?.contains(event.target)) close(); };
+    const onKey = (event) => { if (event.key === "Escape") close(); };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [toolsOpen, modelOpen]);
+
+  // Tinggi area teks saat kartu terbuka (min 1 baris, maks 5 baris), dikirim ke CSS
+  // lewat --text-h supaya tinggi kartu beranimasi halus tiap baris bertambah.
+  // Lebar teks selalu sama (tidak tergantung keadaan) -> tidak ada wrap ulang / lonjakan.
+  // Semua ukuran dibaca dari CSS variables .composer-dock, jadi CSS dan JS tidak selisih.
   useLayoutEffect(() => {
     const dock = dockRef.current;
     const input = inputRef.current;
     if (!dock || !input) return;
 
+    const inputStyle = getComputedStyle(input);
+    const oneLine = Number.parseFloat(inputStyle.lineHeight) || 22;
+
     if (!prompt) {
-      setComposerStage(0);
+      dock.style.setProperty("--text-h", `${Math.round(oneLine)}px`);
       input.style.overflowY = "hidden";
       input.scrollTop = 0;
       return;
@@ -70,15 +98,8 @@ export default function App() {
     const v = (name) => Number.parseFloat(cs.getPropertyValue(name)) || 0;
     const vw = document.documentElement.clientWidth;
     const border = 2;
-    const safety = 2; // sedikit lebih sempit dari aslinya: pindah tahap lebih awal, bukan telat
-
-    // lebar area teks yang sebenarnya di tiap tahap
-    const w0 = vw - 2 * v("--side0") - 2 * (v("--btn0") + v("--gap0")) - 2 * v("--tx0") - border - safety;
-    // tahap 1 dan 2 memakai lebar teks yang sama persis
-    const w1 = vw - 2 * v("--side1") - 2 * v("--pad1") - 2 * v("--tx1") - border - safety;
-
-    const inputStyle = getComputedStyle(input);
-    const oneLine = Number.parseFloat(inputStyle.lineHeight) || 22;
+    const safety = 2; // sedikit lebih sempit dari aslinya supaya tidak telat pindah baris
+    const width = vw - 2 * v("--side1") - 2 * v("--pad1") - 2 * v("--tx2") - border - safety;
 
     // satu probe dipakai ulang (tidak dibuat/dibuang tiap ketikan)
     let probe = probeRef.current;
@@ -98,32 +119,19 @@ export default function App() {
     Object.assign(probe.style, {
       fontFamily: inputStyle.fontFamily, fontSize: inputStyle.fontSize,
       fontWeight: inputStyle.fontWeight, letterSpacing: inputStyle.letterSpacing,
-      lineHeight: inputStyle.lineHeight
+      lineHeight: inputStyle.lineHeight, width: `${Math.max(40, width)}px`
     });
     probe.value = prompt;
-    const measure = (width) => {
-      probe.style.width = `${Math.max(40, width)}px`;
-      return probe.scrollHeight;
-    };
+    const rawH = probe.scrollHeight;
 
-    // Keputusan murni dari isi teks (tanpa melihat tahap sekarang) -> tidak bisa
-    // bolak-balik / berkedip di batas pergantian tahap.
-    const overflowsPill = measure(w0) > oneLine + 1;
-    const overflowsWide = measure(w1) > oneLine + 1;
-    const nextStage = overflowsWide ? 2 : overflowsPill ? 1 : 0;
-
-    // tinggi teks tahap 2: minimal 2 baris (kartu langsung "siap" 2 baris), maks 5 baris
     const maxText = Math.round(oneLine * 5);
-    const rawH = measure(w1);
-    const textH = Math.min(maxText, Math.max(oneLine * 2, rawH));
+    const textH = Math.min(maxText, Math.max(oneLine, rawH));
     dock.style.setProperty("--text-h", `${Math.round(textH)}px`);
 
     const scrolls = rawH > maxText + 1;
-    input.style.overflowY = nextStage === 2 && scrolls ? "auto" : "hidden";
+    input.style.overflowY = scrolls ? "auto" : "hidden";
     // saat tinggi sedang beranimasi, jangan biarkan teks "terdorong" ke atas
     if (!scrolls) input.scrollTop = 0;
-
-    setComposerStage(nextStage);
   }, [prompt, viewportW]);
 
   useEffect(() => {
@@ -161,7 +169,7 @@ export default function App() {
     const content = prompt.trim();
     if (!content || sending) return;
     setMessages((items) => [...items, { role: "user", content }]);
-    setPrompt(""); setComposerStage(0); setSending(true);
+    setPrompt(""); setToolsOpen(false); setModelOpen(false); setSending(true);
     try {
       const response = await fetch(`${API_BASE}/api/chat`, {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -219,14 +227,40 @@ export default function App() {
           <div className="message-list">{messages.map((message, index) => <article className={message.role === "user" ? "user-message" : "assistant-message"} key={index}>{message.content}</article>)}{sending && <p className="connection-note">ZousiX sedang berpikir...</p>}</div>}
       </section>
 
-      <form ref={dockRef} className={`composer-dock composer-stage-${composerStage}`} onSubmit={sendMessage}>
+      <form
+        ref={dockRef}
+        className={`composer-dock${composerOpen ? " is-open" : ""}`}
+        onSubmit={sendMessage}
+        onFocus={() => setFocused(true)}
+        onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}
+        onMouseDown={(event) => { if (event.target.closest("button")) event.preventDefault(); }}
+      >
         <div className="composer-plus-wrap">
-          <button className="composer-plus" type="button" aria-label="Lampiran" aria-expanded={toolsOpen} onClick={() => setToolsOpen((open) => !open)}><PlusIcon /></button>
+          <button className="composer-plus" type="button" aria-label="Lampiran" aria-expanded={toolsOpen} onClick={() => { setModelOpen(false); setToolsOpen((open) => !open); }}><PlusIcon /></button>
           {toolsOpen && <div className="tools-popover">Lampiran akan tersedia segera.</div>}
         </div>
-        <textarea ref={inputRef} className="composer-input" value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => {
-          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); if (prompt.trim()) sendMessage(event); }
-        }} placeholder="Tulis pesan untuk ZousiX..." rows={1} aria-label="Pesan untuk ZousiX" />
+        <textarea ref={inputRef} className="composer-input" value={prompt}
+          onChange={(event) => setPrompt(event.target.value)}
+          onPointerDown={() => { setToolsOpen(false); setModelOpen(false); }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); if (prompt.trim()) sendMessage(event); }
+          }} placeholder="Tulis pesan untuk ZousiX..." rows={1} aria-label="Pesan untuk ZousiX" />
+        <div className="composer-model-wrap">
+          <button className="composer-model" type="button" aria-haspopup="listbox" aria-expanded={modelOpen} aria-label="Pilih model" tabIndex={composerOpen ? 0 : -1}
+            onClick={() => { setToolsOpen(false); setModelOpen((open) => !open); }}>
+            <span>{prettyModel(model)}</span><ChevronIcon />
+          </button>
+          {modelOpen && (
+            <div className="model-popover" role="listbox" aria-label="Daftar model">
+              {MODELS.map((item) => (
+                <button key={item} type="button" role="option" aria-checked={item === model} className="model-option"
+                  onClick={() => { setModel(item); setModelOpen(false); }}>
+                  <span>{prettyModel(item)}</span>{item === model && <CheckIcon />}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <button className="composer-send" type="submit" aria-label="Kirim pesan" disabled={!prompt.trim() || sending}><SendIcon /></button>
       </form>
     </main>
