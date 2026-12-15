@@ -378,33 +378,47 @@ export default function App() {
         const errorData = await response.json().catch(() => ({}));
         throw new Error(errorData.error || "Permintaan AI gagal.");
       }
-      if (!response.body) throw new Error("Browser tidak mendukung streaming respons.");
+      if (!response.body) throw new Error("Browser tidak mendukung respons dari server.");
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
       let fullReply = "";
+      let streamError = "";
+      const publish = (text) => {
+        if (typeof text !== "string" || !text) return;
+        fullReply += text;
+        setMessages((items) => items.map((item, index) => index === items.length - 1 && item.role === "assistant" ? { ...item, content: fullReply } : item));
+      };
+      const parseSseLine = (line) => {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith("data:")) return;
+        const payload = trimmed.slice(5).trim();
+        if (!payload || payload === "[DONE]") return;
+        try {
+          const packet = JSON.parse(payload);
+          if (packet.error) {
+            streamError = packet.error.message || packet.error || packet.message || "Provider mengembalikan error.";
+            return;
+          }
+          const choice = packet.choices?.[0];
+          const content = choice?.delta?.content ?? choice?.message?.content ?? choice?.text ?? packet.output_text ?? packet.response;
+          if (typeof content === "string") publish(content);
+          else if (Array.isArray(content)) publish(content.map((part) => typeof part === "string" ? part : part?.text || "").join(""));
+        } catch {
+          // Beberapa provider mengirim potongan event yang belum lengkap.
+        }
+      };
       while (true) {
         const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
+        buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
         const lines = buffer.split("\n");
         buffer = lines.pop() || "";
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed.startsWith("data:")) continue;
-          const payload = trimmed.slice(5).trim();
-          if (!payload || payload === "[DONE]") continue;
-          try {
-            const packet = JSON.parse(payload);
-            const delta = packet.choices?.[0]?.delta?.content;
-            if (typeof delta === "string" && delta) {
-              fullReply += delta;
-              setMessages((items) => items.map((item, index) => index === items.length - 1 && item.role === "assistant" ? { ...item, content: fullReply } : item));
-            }
-          } catch { /* abaikan potongan SSE yang belum lengkap */ }
-        }
+        for (const line of lines) parseSseLine(line);
+        if (done) break;
       }
-      if (!fullReply) throw new Error("Provider tidak mengirim isi jawaban.");
+      if (buffer.trim()) parseSseLine(buffer);
+      if (streamError) throw new Error(streamError);
+      if (!fullReply.trim()) throw new Error("Provider merespons tanpa isi jawaban. Coba lagi atau periksa format respons provider.");
     } catch (error) {
       setMessages((items) => items.map((item, index) => index === items.length - 1 && item.role === "assistant" ? { ...item, content: `Gagal menghubungi AI: ${error.message}` } : item));
     } finally { setSending(false); }
