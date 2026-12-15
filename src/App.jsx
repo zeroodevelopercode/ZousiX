@@ -51,7 +51,7 @@ export default function App() {
     const baseGap = viewport <= 390 ? 7 : viewport <= 700 ? 9 : 11;
     const dockWidth = dock.getBoundingClientRect().width;
     const initialTextWidth = dockWidth - baseHeight * 2 - baseGap * 2;
-    const wideTextWidth = Math.max(120, window.innerWidth - (viewport <= 390 ? 32 : 48) - 20 - 44 - 8 - 44 - 8);
+    const wideTextWidth = Math.max(120, viewport - (viewport <= 390 ? 16 : viewport <= 700 ? 20 : 24) - (viewport <= 390 ? 12 : 14) - 128);
 
     const styles = window.getComputedStyle(input);
     const measure = (width) => {
