@@ -48,21 +48,50 @@ app.post("/api/test", async (req, res) => {
 
 app.post("/api/chat", async (req, res) => {
   try {
-    const { baseUrl, model, key } = getProviderSettings({ body: { model: req.body?.model } });
+    const { baseUrl, model, key } = getProviderSettings({ body: { ...req.body, model: req.body?.model } });
     const message = String(req.body?.message || "").trim();
     if (!message) return res.status(400).json({ error: "Pesan tidak boleh kosong." });
     if (message.length > 20_000) return res.status(413).json({ error: "Pesan terlalu panjang." });
     const response = await fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model, messages: [{ role: "user", content: message }], stream: false })
+      body: JSON.stringify({
+        model,
+        stream: true,
+        messages: [
+          { role: "system", content: "Jawab dengan format Markdown yang jelas. Jika pengguna meminta dibuatkan file atau proyek kode, setiap file harus diberikan dalam blok kode terpisah dan nama file wajib dicantumkan pada info fence, contoh: ```html filename=\"index.html\". Jangan gunakan format nama file untuk contoh kode biasa yang bukan file hasil." },
+          { role: "user", content: message }
+        ]
+      })
     });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) return res.status(response.status).json({ error: data.error?.message || data.message || `Provider returned HTTP ${response.status}` });
-    const reply = data.choices?.[0]?.message?.content;
-    if (typeof reply !== "string") return res.status(502).json({ error: "Format respons provider tidak dikenali." });
-    res.json({ reply, model });
-  } catch (error) { res.status(400).json({ error: error.message }); }
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => "");
+      let errorMessage = `Provider returned HTTP ${response.status}`;
+      try { const parsed = JSON.parse(errorText); errorMessage = parsed.error?.message || parsed.message || errorMessage; } catch {}
+      return res.status(response.status).json({ error: errorMessage });
+    }
+    if (!response.body) return res.status(502).json({ error: "Provider tidak menyediakan streaming." });
+    res.status(200);
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+    const reader = response.body.getReader();
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (res.destroyed) { await reader.cancel(); break; }
+        res.write(Buffer.from(value));
+      }
+      if (!res.destroyed) res.end();
+    } finally {
+      reader.releaseLock();
+    }
+  } catch (error) {
+    if (!res.headersSent) res.status(400).json({ error: error.message });
+    else if (!res.destroyed) res.end();
+  }
 });
 
 app.listen(port, "0.0.0.0", () => console.log(`ZousiX API listening on ${port}`));
