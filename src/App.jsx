@@ -19,6 +19,7 @@ function SidebarIcon({ type }) {
 
 export default function App() {
   const [prompt, setPrompt] = useState("");
+  const [composerExpanded, setComposerExpanded] = useState(false);
   const [messages, setMessages] = useState([]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuClosing, setMenuClosing] = useState(false);
@@ -31,6 +32,15 @@ export default function App() {
   const [testState, setTestState] = useState("idle");
   const [testMessage, setTestMessage] = useState("");
   const [sending, setSending] = useState(false);
+
+  useEffect(() => {
+    const input = document.querySelector(".composer-input");
+    if (!input) return;
+    input.style.height = "auto";
+    const nextHeight = Math.min(input.scrollHeight, 120);
+    input.style.height = `${nextHeight}px`;
+    setComposerExpanded(nextHeight > 58);
+  }, [prompt]);
 
   useEffect(() => {
     fetch(`${API_BASE}/api/config`).then((r) => r.ok ? r.json() : null).then((data) => {
@@ -117,7 +127,7 @@ export default function App() {
           <div className="message-list">{messages.map((message, index) => <article className={message.role === "user" ? "user-message" : "assistant-message"} key={index}>{message.content}</article>)}{sending && <p className="connection-note">ZousiX sedang berpikir...</p>}</div>}
       </section>
 
-      <form className="composer-dock" onSubmit={sendMessage}>
+      <form className={`composer-dock ${composerExpanded ? "is-expanded" : ""}`} onSubmit={sendMessage}>
         <div className="composer-plus-wrap">
           <button className="composer-plus" type="button" aria-label="Lampiran" aria-expanded={toolsOpen} onClick={() => setToolsOpen((open) => !open)}><PlusIcon /></button>
           {toolsOpen && <div className="tools-popover">Lampiran akan tersedia segera.</div>}
