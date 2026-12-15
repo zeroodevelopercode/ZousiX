@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
 const MODELS = [
@@ -32,34 +32,53 @@ export default function App() {
   const [testState, setTestState] = useState("idle");
   const [testMessage, setTestMessage] = useState("");
   const [sending, setSending] = useState(false);
+  const conversationRef = useRef(null);
+  const wasAtBottomRef = useRef(true);
 
   useEffect(() => {
     const input = document.querySelector(".composer-input");
-    if (!input) return;
+    const dock = document.querySelector(".composer-dock");
+    if (!input || !dock) return;
 
-    if (!prompt) {
-      input.style.height = "";
-      setComposerExpanded(false);
-      return;
-    }
+    const baseHeight = window.innerWidth <= 390 ? 46 : window.innerWidth <= 700 ? 50 : 54;
+    const plus = dock.querySelector(".composer-plus");
+    const send = dock.querySelector(".composer-send");
+    const dockStyles = window.getComputedStyle(dock);
+    const gap = Number.parseFloat(dockStyles.columnGap) || 8;
+    const collapsedWidth = dock.clientWidth - (plus?.offsetWidth || baseHeight) - (send?.offsetWidth || baseHeight) - gap * 2;
+
+    const measure = document.createElement("textarea");
+    const inputStyles = window.getComputedStyle(input);
+    measure.className = "composer-input";
+    measure.value = prompt;
+    measure.setAttribute("aria-hidden", "true");
+    Object.assign(measure.style, {
+      position: "fixed", left: "-10000px", top: "0", visibility: "hidden",
+      width: `${collapsedWidth}px`, height: "auto", minHeight: `${baseHeight}px`,
+      maxHeight: "none", padding: window.innerWidth <= 390 ? "12px 13px" : window.innerWidth <= 700 ? "14px 15px" : "16px 19px",
+      overflow: "hidden", boxSizing: "border-box"
+    });
+    measure.style.font = inputStyles.font;
+    measure.style.fontSize = inputStyles.fontSize;
+    measure.style.lineHeight = inputStyles.lineHeight;
+    document.body.appendChild(measure);
+    const shouldExpand = Boolean(prompt) && measure.scrollHeight > measure.clientHeight + 1;
+    measure.remove();
+
+    setComposerExpanded((expanded) => expanded !== shouldExpand ? shouldExpand : expanded);
 
     input.style.height = "auto";
-    const nextHeight = Math.min(input.scrollHeight, 120);
-    const styles = window.getComputedStyle(input);
-    const lineHeight = Number.parseFloat(styles.lineHeight) || 22;
-    const paddingTop = Number.parseFloat(styles.paddingTop) || 0;
-    const paddingBottom = Number.parseFloat(styles.paddingBottom) || 0;
-    const borderTop = Number.parseFloat(styles.borderTopWidth) || 0;
-    const borderBottom = Number.parseFloat(styles.borderBottomWidth) || 0;
-    const oneLineHeight = lineHeight + paddingTop + paddingBottom + borderTop + borderBottom;
+    if (shouldExpand) input.style.height = `${Math.min(input.scrollHeight, 120)}px`;
+    else input.style.height = "";
+  }, [prompt, composerExpanded]);
 
-    input.style.height = `${nextHeight}px`;
-    // Expand exactly when the original one-line input first overflows.
-    // Once expanded, keep the card until the message is cleared.
-    if (input.scrollHeight > oneLineHeight + 2) {
-      setComposerExpanded(true);
-    }
-  }, [prompt]);
+  useEffect(() => {
+    const container = conversationRef.current;
+    if (!container || !wasAtBottomRef.current) return;
+    requestAnimationFrame(() => {
+      container.scrollTo({ top: container.scrollHeight, behavior: "smooth" });
+    });
+  }, [messages, sending]);
 
   useEffect(() => {
     fetch(`${API_BASE}/api/config`).then((r) => r.ok ? r.json() : null).then((data) => {
@@ -141,7 +160,7 @@ export default function App() {
         </div>
       )}
 
-      <section className={`conversation ${messages.length ? "has-messages" : "is-empty"}`}>
+      <section ref={conversationRef} onScroll={(event) => { const el = event.currentTarget; wasAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64; }} className={`conversation ${messages.length ? "has-messages" : "is-empty"}`}>
         {messages.length === 0 ? <div className="welcome"><div className="welcome-symbol"><SparkMark /></div><h1>Selamat datang, Z Ell</h1></div> :
           <div className="message-list">{messages.map((message, index) => <article className={message.role === "user" ? "user-message" : "assistant-message"} key={index}>{message.content}</article>)}{sending && <p className="connection-note">ZousiX sedang berpikir...</p>}</div>}
       </section>
