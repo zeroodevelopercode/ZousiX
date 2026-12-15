@@ -63,7 +63,7 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid #c6ad83; outli
   padding: 8px 10px; border: 0; border-radius: 12px; color: #e8e6df;
   background: transparent; text-align: left; cursor: pointer; font-size: 16px;
   opacity: 0; animation: sidebar-item-in .34s cubic-bezier(.2,.8,.2,1) both;
-  animation-delay: calc(var(--item-index) * 40ms + 100ms);
+  animation-delay: calc(var(--item-index) * 60ms + 120ms);
 }
 .sidebar-item svg { width: 25px; height: 25px; flex: 0 0 25px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 .sidebar-item:active { background: rgba(255,255,255,.07); }
@@ -76,6 +76,8 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid #c6ad83; outli
   display: flex; flex: 1; min-height: 0; align-items: center; justify-content: center;
   padding: 78px 0 112px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
 }
+.conversation.has-messages { align-items: flex-start; justify-content: flex-start; }
+.conversation.has-messages .message-list { margin: 0 auto; padding-top: 10px; }
 .conversation::-webkit-scrollbar { display: none; }
 .welcome { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 19px; width: 100%; text-align: center; animation: welcome-in .65s ease both; }
 .welcome-symbol {
@@ -98,13 +100,17 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid #c6ad83; outli
 .connection-note { margin: 22px 0; color: #aaa99f; text-align: center; font-size: 12px; }
 .composer-dock {
   position: fixed; z-index: 8; right: 24px; bottom: max(22px, env(safe-area-inset-bottom));
-  left: 24px; display: flex; align-items: center; gap: 11px;
+  left: 24px; display: flex; align-items: center; gap: 11px; margin: 0;
 }
-.composer {
-  display: flex; flex: 1; min-width: 0; height: 54px; min-height: 54px; align-items: center; gap: 9px;
-  padding: 5px 6px 5px 20px; border: 1px solid #40516a; border-radius: 999px;
-  background: #192840; box-shadow: 0 8px 24px rgba(4,12,24,.16);
+.composer-plus-wrap { position: relative; flex: 0 0 auto; }
+.composer-input {
+  display: block; flex: 1; min-width: 0; height: 54px; min-height: 54px; max-height: 120px;
+  resize: none; padding: 16px 19px; border: 1px solid #40516a; border-radius: 999px;
+  outline: 0; color: #f3eee4; background: #192840; box-shadow: 0 8px 24px rgba(4,12,24,.16);
+  font: inherit; font-size: 15px; line-height: 1.5;
 }
+.composer-input:focus { border-color: #52627a; }
+.composer-input::placeholder { color: #b6b5ad; opacity: 1; }
 .composer-plus {
   display: grid; width: 54px; height: 54px; flex: 0 0 54px; place-items: center;
   border: 1px solid #40516a; border-radius: 50%; color: #e9dfcc; background: #22334a;
@@ -112,8 +118,7 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid #c6ad83; outli
 }
 .composer-plus svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .composer-plus:active { transform: scale(.93); }
-.composer:focus-within { border-color: #52627a; }
-.composer-send {
+ .composer-send {
   display: grid; width: 42px; height: 42px; flex: 0 0 42px; place-items: center;
   border: 0; border-radius: 50%; color: #17243a; background: #e9dfcc; cursor: pointer;
   transition: transform .18s ease, opacity .18s ease, background .18s ease;
@@ -121,11 +126,6 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid #c6ad83; outli
 .composer-send svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .composer-send:active:not(:disabled) { transform: scale(.93); }
 .composer-send:disabled { opacity: .42; cursor: default; }
-.composer textarea {
-  display: block; flex: 1; min-width: 0; min-height: 24px; max-height: 100px; resize: none;
-  padding: 0; border: 0; outline: 0; color: #f3eee4; background: transparent; font-size: 15px; line-height: 1.5;
-}
-.composer textarea::placeholder { color: #b6b5ad; opacity: 1; }
 .tools-popover {
   position: absolute; z-index: 10; bottom: 66px; left: 0; padding: 13px 15px;
   border: 1px solid #34445a; border-radius: 15px; color: #d5d5d5; background: #1b2a40;
@@ -145,10 +145,9 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid #c6ad83; outli
   .welcome-symbol,.welcome-symbol svg { width: 62px; height: 62px; }
   .welcome h1 { font-size: clamp(20px, 4.2vw, 24px); }
   .composer-dock { right: 18px; bottom: max(20px, env(safe-area-inset-bottom)); left: 18px; gap: 9px; }
-  .composer { height: 50px; min-height: 50px; gap: 7px; padding: 4px 5px 4px 15px; border-radius: 999px; }
+  .composer-input { height: 50px; min-height: 50px; padding: 14px 15px; font-size: 14px; }
   .composer-plus { width: 50px; height: 50px; flex-basis: 50px; }
   .composer-send { width: 40px; height: 40px; flex-basis: 40px; }
-  .composer textarea { font-size: 14px; }
   .sidebar-panel { width: min(82%, 390px); padding-right: 18px; padding-left: 18px; }
   .sidebar-brand { margin-top: 15px; margin-bottom: 25px; }
   .sidebar-sections { gap: 9px; }
@@ -158,9 +157,8 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid #c6ad83; outli
   .app-shell { padding-right: 16px; padding-left: 16px; }
   .topbar { left: 16px; right: 16px; }
   .composer-dock { right: 12px; left: 12px; gap: 7px; }
-  .composer { gap: 5px; padding-right: 5px; padding-left: 13px; border-radius: 999px; }
+  .composer-input { height: 46px; min-height: 46px; padding: 12px 13px; font-size: 13px; }
   .composer-plus { width: 46px; height: 46px; flex-basis: 46px; }
-  .composer { height: 46px; min-height: 46px; }
   .composer-send { width: 36px; height: 36px; flex-basis: 36px; }
 }
 @media (prefers-reduced-motion: reduce) {
