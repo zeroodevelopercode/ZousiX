@@ -390,7 +390,7 @@ html, body, #root { height: 100%; overflow: hidden; }
   height: calc(48px + env(safe-area-inset-top));
   transform: translateZ(0);
   will-change: transform;
-  z-index: 60;
+  z-index: 12;
 }
 .conversation { scroll-padding-top: 92px; }
 .conversation.has-messages { padding-top: 92px; }
