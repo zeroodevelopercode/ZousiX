@@ -538,3 +538,13 @@ html, body, #root { height: 100%; overflow: hidden; }
   pointer-events:none !important;
 }
 .file-viewer-backdrop { z-index:10020 !important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);background:rgba(2,7,15,.7); }
+
+
+/* Provider-aware model picker and conversation continuity hint */
+.model-provider-group + .model-provider-group { margin-top: 5px; padding-top: 5px; border-top: 1px solid rgba(207,210,214,.1); }
+.model-provider-heading { display:flex;align-items:center;justify-content:space-between;padding:8px 12px 5px;color:#e9dfcc;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase; }
+.model-provider-heading span { color:#8290a3;font-size:10px;font-weight:600; }
+.model-provider-empty { padding:6px 12px 10px;color:#8793a3;font-size:11px; }
+.model-context-note { margin:7px 4px 2px;padding:9px 9px 3px;border-top:1px solid rgba(207,210,214,.1);color:#aab4c2;font-size:10px;line-height:1.45; }
+.model-option { overflow:hidden; }
+.model-option span { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
