@@ -36,10 +36,29 @@ export default function App() {
   useEffect(() => {
     const input = document.querySelector(".composer-input");
     if (!input) return;
+
+    if (!prompt) {
+      input.style.height = "";
+      setComposerExpanded(false);
+      return;
+    }
+
     input.style.height = "auto";
     const nextHeight = Math.min(input.scrollHeight, 120);
+    const styles = window.getComputedStyle(input);
+    const lineHeight = Number.parseFloat(styles.lineHeight) || 22;
+    const paddingTop = Number.parseFloat(styles.paddingTop) || 0;
+    const paddingBottom = Number.parseFloat(styles.paddingBottom) || 0;
+    const borderTop = Number.parseFloat(styles.borderTopWidth) || 0;
+    const borderBottom = Number.parseFloat(styles.borderBottomWidth) || 0;
+    const oneLineHeight = lineHeight + paddingTop + paddingBottom + borderTop + borderBottom;
+
     input.style.height = `${nextHeight}px`;
-    setComposerExpanded((expanded) => expanded ? nextHeight > 48 : nextHeight > 58);
+    // Expand exactly when the original one-line input first overflows.
+    // Once expanded, keep the card until the message is cleared.
+    if (input.scrollHeight > oneLineHeight + 2) {
+      setComposerExpanded(true);
+    }
   }, [prompt]);
 
   useEffect(() => {
