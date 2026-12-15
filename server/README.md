@@ -5,9 +5,10 @@
 1. Install Node.js 20 or newer.
 2. Copy `.env.example` to `.env`.
 3. Put your private provider key in `AI_API_KEY`. Never commit `.env`.
-4. Run `npm install` then `npm start`.
+4. Keep `PORT=3002` so the API does not conflict with VpsX, which uses port 3001.
+5. Run `npm install` then `npm start`.
 
-The API listens on port 3001 by default. Deploy this backend to a server with HTTPS, then set the frontend build variable `VITE_API_URL` to the backend origin.
+The API listens on port 3002 by default. In the Vite development server, requests to `/api` and `/health` are proxied to `http://127.0.0.1:3002`.
 
 ## Endpoints
 
