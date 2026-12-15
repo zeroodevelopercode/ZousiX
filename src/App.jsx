@@ -1,145 +1,88 @@
 import { useState } from "react";
 
-const starterPrompts = [
-  { icon: "✳", title: "Brainstorm ideas", detail: "Explore possibilities and make a plan." },
-  { icon: "⌘", title: "Write or refine", detail: "Shape a draft, message, or piece of code." },
-  { icon: "↗", title: "Understand a topic", detail: "Make complex ideas easier to follow." },
-];
-
-const navItems = [
-  { id: "chat", icon: "◉", label: "Chat" },
-  { id: "discover", icon: "✧", label: "Discover" },
-  { id: "library", icon: "▤", label: "Library" },
-  { id: "settings", icon: "⚙", label: "Settings" },
-];
-
-const sectionCopy = {
-  discover: { eyebrow: "FIND YOUR NEXT SPARK", title: "Discover", detail: "A space for ideas, useful prompts, and new ways to think." },
-  library: { eyebrow: "YOUR PERSONAL SPACE", title: "Library", detail: "Saved conversations and things you want to come back to will live here." },
-  settings: { eyebrow: "MAKE IT YOURS", title: "Settings", detail: "Personalize your ZousiX workspace. More controls are coming soon." },
-};
+function MenuIcon() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h11M4 17h16" /></svg>;
+}
+function GhostIcon() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V10a7 7 0 0 1 14 0v9l-3-2-4 2-4-2-3 2Z" /><path d="M9 10h.01M15 10h.01" /></svg>;
+}
+function PlusIcon() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>;
+}
+function MicIcon() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3m-4 0h8" /></svg>;
+}
+function WaveIcon() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-7v10m4-13v16m4-12v8m4-10v12m3-8v4" /></svg>;
+}
+function SparkMark() {
+  return <svg viewBox="0 0 64 64" aria-hidden="true"><g stroke="currentColor" strokeWidth="4.5" strokeLinecap="round"><path d="M32 4v56M4 32h56M12.2 12.2l39.6 39.6M51.8 12.2 12.2 51.8M22 6l20 52M6 22l52 20M42 6 22 58M6 42l52-20" /></g></svg>;
+}
 
 export default function App() {
   const [prompt, setPrompt] = useState("");
   const [messages, setMessages] = useState([]);
-  const [activeTab, setActiveTab] = useState("chat");
-  const [notice, setNotice] = useState("AI connection is not configured yet.");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
 
-  function sendMessage(value = prompt) {
-    const text = value.trim();
-    if (!text) return;
-    setMessages((current) => [...current, { role: "user", content: text }]);
-    setPrompt("");
-    setNotice("Your message is ready. Connect an AI provider to enable responses.");
-  }
-
-  function handleSubmit(event) {
+  function sendMessage(event) {
     event.preventDefault();
-    sendMessage();
+    const text = prompt.trim();
+    if (!text) return;
+    setMessages((items) => [...items, text]);
+    setPrompt("");
   }
-
-  const activeIndex = navItems.findIndex((item) => item.id === activeTab);
 
   return (
     <main className="app-shell">
-      <div className="ambient ambient-one" />
-      <div className="ambient ambient-two" />
-      <header className="topbar glass-panel">
-        <a className="brand" href="/" aria-label="ZousiX home" onClick={(event) => { event.preventDefault(); setActiveTab("chat"); }}>
-          <span className="brand-mark">Z</span>
-          <span>ZousiX</span>
-        </a>
-        <button className="model-pill" type="button" aria-label="Current workspace">
-          <span className="status-dot" /> <span>AI workspace</span> <span className="chevron">⌄</span>
-        </button>
-        <button className="avatar-button" type="button" aria-label="Workspace profile">Z</button>
+      <header className="topbar">
+        <button className="icon-button menu-button" type="button" aria-label="Open menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}><MenuIcon /></button>
+        <button className="icon-button ghost-button" type="button" aria-label="ZousiX assistant"><GhostIcon /></button>
       </header>
 
-      <section className="main-panel" key={activeTab}>
-        {activeTab === "chat" ? (
-          <>
-            <div className="conversation">
-              {messages.length === 0 ? (
-                <div className="welcome">
-                  <div className="welcome-symbol"><span>✳</span></div>
-                  <p className="eyebrow">YOUR AI WORKSPACE</p>
-                  <h1>How can I help<br /><span>you today?</span></h1>
-                  <p className="welcome-copy">Ask a question, work through an idea, or start something new.</p>
-                  <div className="starter-grid">
-                    {starterPrompts.map((item, index) => (
-                      <button className="starter-card glass-panel" key={item.title} style={{ "--card-order": index }} onClick={() => setPrompt(item.title + ": ")}>
-                        <span className="starter-icon">{item.icon}</span>
-                        <strong>{item.title}</strong>
-                        <span>{item.detail}</span>
-                        <span className="card-arrow">↗</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <div className="message-list">
-                  {messages.map((message, index) => (
-                    <article className="message user-message" key={index}>
-                      <div className="message-avatar">Z</div>
-                      <p>{message.content}</p>
-                    </article>
-                  ))}
-                  <div className="connection-note"><span className="status-dot" /> {notice}</div>
-                </div>
-              )}
-            </div>
-            <div className="composer-wrap">
-              <form className="composer glass-panel" onSubmit={handleSubmit}>
-                <textarea
-                  value={prompt}
-                  onChange={(event) => setPrompt(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" && !event.shiftKey) {
-                      event.preventDefault();
-                      sendMessage();
-                    }
-                  }}
-                  placeholder="Ask anything, explore an idea..."
-                  rows={1}
-                  aria-label="Message ZousiX"
-                />
-                <div className="composer-actions">
-                  <span className="composer-hint">↵ <span>Enter to send</span></span>
-                  <button className="send-button" type="submit" disabled={!prompt.trim()} aria-label="Send message">↑</button>
-                </div>
-              </form>
-              <p className="disclaimer">ZousiX is a work in progress. AI responses are not connected yet.</p>
-            </div>
-          </>
+      {menuOpen && (
+        <div className="menu-popover">
+          <button type="button" onClick={() => { setMessages([]); setMenuOpen(false); }}>Percakapan baru</button>
+          <button type="button" onClick={() => setMenuOpen(false)}>Riwayat percakapan</button>
+          <button type="button" onClick={() => setMenuOpen(false)}>Pengaturan</button>
+        </div>
+      )}
+
+      <section className={`conversation ${messages.length ? "has-messages" : "is-empty"}`}>
+        {messages.length === 0 ? (
+          <div className="welcome">
+            <div className="welcome-symbol"><SparkMark /></div>
+            <h1>Selamat datang, Z Ell</h1>
+          </div>
         ) : (
-          <div className="section-view">
-            <div className="section-orb">{navItems[activeIndex].icon}</div>
-            <p className="eyebrow">{sectionCopy[activeTab].eyebrow}</p>
-            <h1>{sectionCopy[activeTab].title}<span>.</span></h1>
-            <p className="welcome-copy">{sectionCopy[activeTab].detail}</p>
-            <div className="coming-card glass-panel">
-              <span className="coming-icon">✧</span>
-              <div><strong>Something thoughtful is taking shape.</strong><p>This section will grow as ZousiX gets its AI foundation.</p></div>
-            </div>
+          <div className="message-list">
+            {messages.map((message, index) => <article className="user-message" key={index}>{message}</article>)}
+            <p className="connection-note">ZousiX belum terhubung ke penyedia AI.</p>
           </div>
         )}
       </section>
 
-      <nav className="bubble-nav glass-panel" aria-label="Main navigation" style={{ "--active-index": activeIndex }}>
-        <span className="nav-highlight" />
-        {navItems.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={`nav-item ${activeTab === item.id ? "active" : ""}`}
-            onClick={() => setActiveTab(item.id)}
-            aria-current={activeTab === item.id ? "page" : undefined}
-            aria-label={item.label}
-          >
-            <span className="nav-icon">{item.icon}</span>
-          </button>
-        ))}
-      </nav>
+      <form className="composer" onSubmit={sendMessage}>
+        <button className="composer-icon plus-button" type="button" aria-label="Lampiran" aria-expanded={toolsOpen} onClick={() => setToolsOpen((open) => !open)}><PlusIcon /></button>
+        {toolsOpen && <div className="tools-popover">Lampiran akan tersedia segera.</div>}
+        <textarea
+          value={prompt}
+          onChange={(event) => setPrompt(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey) {
+              event.preventDefault();
+              if (prompt.trim()) sendMessage(event);
+            }
+          }}
+          placeholder="Tahan untuk bicara"
+          rows={1}
+          aria-label="Pesan untuk ZousiX"
+        />
+        <button className="composer-icon mic-button" type="button" aria-label="Mikrofon"><MicIcon /></button>
+        <button className={`voice-button ${prompt.trim() ? "is-send" : ""}`} type="submit" aria-label={prompt.trim() ? "Kirim pesan" : "Voice mode"}>
+          {prompt.trim() ? <span className="send-arrow">↑</span> : <WaveIcon />}
+        </button>
+      </form>
     </main>
   );
 }
