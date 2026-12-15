@@ -21,6 +21,57 @@ const ACTIVE_CHAT_KEY = "zousix.activeConversation.v1";
 function makeChatId() { return globalThis.crypto?.randomUUID?.() || ("chat-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8)); }
 function makeChatTitle(value) { const title = String(value || "").trim().replace(/\s+/g, " "); return title.length > 48 ? title.slice(0, 47).trimEnd() + "…" : title; }
 function ActivityDots() { return <span className="activity-dots" aria-label="Sedang mengetik"><i /><i /><i /></span>; }
+function renderInlineMarkdown(value, prefix = "md") {
+  const pattern = /(\*\*[^*]+\*\*|__[^_]+__|(?<!\*)\*[^*\n]+\*(?!\*)|(?<!_)_[^_\n]+_(?!_)|~~[^~]+~~|`[^`]+`)/g;
+  return String(value).split(pattern).filter((part) => part !== "").map((part, index) => {
+    const key = `${prefix}-${index}`;
+    if ((part.startsWith("**") && part.endsWith("**")) || (part.startsWith("__") && part.endsWith("__"))) return <strong key={key}>{part.slice(2, -2)}</strong>;
+    if ((part.startsWith("*") && part.endsWith("*")) || (part.startsWith("_") && part.endsWith("_"))) return <em key={key}>{part.slice(1, -1)}</em>;
+    if (part.startsWith("~~") && part.endsWith("~~")) return <del key={key}>{part.slice(2, -2)}</del>;
+    if (part.startsWith("`") && part.endsWith("`")) return <code className="inline-code" key={key}>{part.slice(1, -1)}</code>;
+    return part;
+  });
+}
+function MarkdownText({ value }) {
+  const lines = String(value).replace(/\r/g, "").split("\n");
+  const blocks = [];
+  let paragraph = [];
+  let list = [];
+  let listType = "";
+  const flushParagraph = () => { if (paragraph.length) { blocks.push({ type: "paragraph", lines: paragraph }); paragraph = []; } };
+  const flushList = () => { if (list.length) { blocks.push({ type: listType, items: list }); list = []; listType = ""; } };
+  lines.forEach((line) => {
+    const heading = line.match(/^\s{0,3}(#{1,3})\s+(.+)$/);
+    const bullet = line.match(/^\s*[-*+]\s+(.+)$/);
+    const numbered = line.match(/^\s*\d+[.)]\s+(.+)$/);
+    if (!line.trim()) { flushParagraph(); flushList(); return; }
+    if (heading) { flushParagraph(); flushList(); blocks.push({ type: "heading", level: heading[1].length, text: heading[2] }); return; }
+    if (bullet || numbered) {
+      flushParagraph();
+      const nextType = bullet ? "ul" : "ol";
+      if (listType && listType !== nextType) flushList();
+      listType = nextType;
+      list.push((bullet || numbered)[1]);
+      return;
+    }
+    flushList();
+    paragraph.push(line);
+  });
+  flushParagraph();
+  flushList();
+  return <div className="markdown-body">{blocks.map((block, index) => {
+    if (block.type === "heading") {
+      const Tag = block.level === 1 ? "h3" : block.level === 2 ? "h4" : "h5";
+      return <Tag key={index}>{renderInlineMarkdown(block.text, `h${index}`)}</Tag>;
+    }
+    if (block.type === "ul" || block.type === "ol") {
+      const Tag = block.type;
+      return <Tag key={index}>{block.items.map((item, itemIndex) => <li key={itemIndex}>{renderInlineMarkdown(item, `l${index}-${itemIndex}`)}</li>)}</Tag>;
+    }
+    return <p key={index}>{block.lines.map((line, lineIndex) => <React.Fragment key={lineIndex}>{lineIndex > 0 && <br />}{renderInlineMarkdown(line, `p${index}-${lineIndex}`)}</React.Fragment>)}</p>;
+  })}</div>;
+}
+
 function MessageContent({ content, onOpenFile }) {
   const parts = [];
   const pattern = new RegExp("\\x60{3}([^\\n]*)\\n([\\s\\S]*?)(?:\\x60{3}|$)", "g");
@@ -41,7 +92,7 @@ function MessageContent({ content, onOpenFile }) {
   return <div className="message-content">{parts.map((part, index) => {
     if (part.type === "file") return <button className="generated-file-card" key={index} type="button" onClick={() => onOpenFile({ filename: part.filename, code: part.code, language: part.language })}><span className="generated-file-icon">{"</>"}</span><span className="generated-file-meta"><strong>{part.filename}</strong><small>{part.language.toUpperCase()} · Buka file</small></span><span className="generated-file-arrow"><RightArrowIcon /></span></button>;
     if (part.type === "code") return <pre className="message-code" key={index}><code>{part.code}</code></pre>;
-    return <span className="message-prose" key={index}>{part.value}</span>;
+    return <div className="message-prose" key={index}><MarkdownText value={part.value} /></div>;
   })}</div>;
 }
 function PlusIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>; }
@@ -426,7 +477,7 @@ export default function App() {
 
   return (
     <main className="app-shell">
-      <header className={`topbar${menuOpen ? " is-sidebar-open" : ""}`}>
+      <header className={`topbar${menuOpen ? " is-sidebar-open" : ""}${fileViewer ? " is-file-viewer-open" : ""}`}>
         <button className="icon-button menu-button" type="button" aria-label="Buka sidebar" aria-expanded={menuOpen} onClick={() => { setMenuClosing(false); setMenuOpen(true); }}><MenuIcon /></button>
         <div className={`conversation-indicator is-${indicatorMode}`} aria-live="polite">{indicatorMode === "typing" ? <ActivityDots /> : indicatorMode === "saved" ? <span className="indicator-title">{activeTitle}</span> : <span className="indicator-avatar"><SparkMark /></span>}</div>
         <button className="icon-button ghost-button" type="button" aria-label="Pembicaraan baru" title="Pembicaraan baru" onClick={startNewChat}><GhostIcon /></button>
