@@ -1,10 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
-const DEFAULT_MODELS = [
-  "claude-fable-5.2", "claude-opus-5.5", "gpt-6.2-astra", "gpt-6.2-sol",
-  "gemini-4-carbon", "deepseek-v4.1-flash-1017", "qwen4-max", "glm-5.4", "kimi-k3.1-pro", "minimax-m4"
-];
+const DEFAULT_MODELS = [];
 const MODEL_STORAGE_KEY = "zousix.selectedModel.v1";
 const SKILLS = [
   { id: "coding", name: "Coding", detail: "Membuat dan menyusun kode yang rapi." },
@@ -130,7 +127,7 @@ export default function App() {
   const [skillLoading, setSkillLoading] = useState(false);
   const [skillError, setSkillError] = useState("");
   const [availableModels, setAvailableModels] = useState(DEFAULT_MODELS);
-  const [model, setModel] = useState(() => localStorage.getItem(MODEL_STORAGE_KEY) || "claude-opus-5.5");
+  const [model, setModel] = useState(() => localStorage.getItem(MODEL_STORAGE_KEY) || "");
   const [baseUrl, setBaseUrl] = useState("https://bansos.gratis/v1");
   const [apiKey, setApiKey] = useState("");
   const [showKey, setShowKey] = useState(false);
@@ -184,6 +181,7 @@ export default function App() {
   // Tertutup = kembali jadi pil kecil.
   const composerOpen = focused || prompt.length > 0 || toolsOpen || modelOpen;
   const activeConversation = conversations.find((chat) => chat.id === activeConversationId);
+  const selectedModel = availableModels.find((item) => item.key === model) || availableModels[0] || null;
   const activeTitle = activeConversation?.title || makeChatTitle(messages.find((item) => item.role === "user")?.content);
   const indicatorMode = prompt.trim() ? "typing" : sending ? "thinking" : activeConversationId && messages.some((item) => item.role === "assistant") ? "saved" : "idle";
 
@@ -354,14 +352,15 @@ export default function App() {
 
   useEffect(() => {
     fetch(`${API_BASE}/api/config`).then((r) => r.ok ? r.json() : null).then((data) => {
-      const serverModels = Array.isArray(data?.models) && data.models.length ? data.models : DEFAULT_MODELS;
-      setAvailableModels(serverModels);
+      const catalog = Array.isArray(data?.providers)
+        ? data.providers.flatMap((provider) => (provider.models || []).map((item) => ({
+            id: item.id, name: item.name || prettyModel(item.id), provider: provider.id,
+            providerName: provider.name, key: `${provider.id}::${item.id}`
+          })))
+        : [];
+      setAvailableModels(catalog);
       const saved = localStorage.getItem(MODEL_STORAGE_KEY);
-      const nextModel = saved && serverModels.includes(saved)
-        ? saved
-        : (data?.model && serverModels.includes(data.model) ? data.model : serverModels[0]);
-      setModel(nextModel);
-      if (data?.baseUrl) setBaseUrl(data.baseUrl);
+      setModel(saved && catalog.some((item) => item.key === saved) ? saved : (catalog[0]?.key || ""));
     }).catch(() => {});
   }, []);
 
@@ -404,7 +403,7 @@ export default function App() {
     try {
       const response = await fetch(`${API_BASE}/api/test`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ baseUrl, model, apiKey: apiKey || undefined })
+        body: JSON.stringify({ provider: selectedModel?.provider, model: selectedModel?.id })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Tes koneksi gagal.");
@@ -418,12 +417,15 @@ export default function App() {
     const content = prompt.trim();
     if (!content || sending) return;
     if (!activeConversationId) setActiveConversationId(makeChatId());
+    const history = [...messages, { role: "user", content }]
+      .filter((item) => (item.role === "user" || item.role === "assistant") && typeof item.content === "string" && item.content.trim())
+      .slice(-40);
     setMessages((items) => [...items, { role: "user", content }, { role: "assistant", content: "" }]);
     setPrompt(""); setToolsOpen(false); setModelOpen(false); setSending(true);
     try {
       const response = await fetch(`${API_BASE}/api/chat`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: content, model, baseUrl, skills: activeSkills })
+        body: JSON.stringify({ message: content, provider: selectedModel?.provider, model: selectedModel?.id, messages: history, skills: activeSkills })
       });
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
@@ -561,20 +563,27 @@ export default function App() {
         <div className="composer-model-wrap">
           <button className="composer-model" type="button" aria-haspopup="listbox" aria-expanded={modelOpen} aria-label="Pilih model" tabIndex={composerOpen ? 0 : -1}
             onClick={() => { setToolsOpen(false); setModelOpen((open) => !open); }}>
-            <span>{prettyModel(model)}</span><ChevronIcon />
+            <span>{selectedModel ? selectedModel.name : "Model belum tersedia"}</span><ChevronIcon />
           </button>
           {modelOpen && (
             <div className="model-popover" role="listbox" aria-label="Daftar model">
-              {availableModels.map((item) => (
-                <button key={item} type="button" role="option" aria-checked={item === model} className="model-option"
-                  onClick={() => { setModel(item); localStorage.setItem(MODEL_STORAGE_KEY, item); setModelOpen(false); }}>
-                  <span>{prettyModel(item)}</span>{item === model && <CheckIcon />}
-                </button>
-              ))}
+              {["groq", "openrouter", "opencode"].map((providerId) => {
+                const providerModels = availableModels.filter((item) => item.provider === providerId);
+                const providerName = providerModels[0]?.providerName || ({ groq: "Groq", openrouter: "OpenRouter", opencode: "OpenCode Zen" }[providerId]);
+                return <div className="model-provider-group" key={providerId}>
+                  <div className="model-provider-heading">{providerName}<span>{providerModels.length}</span></div>
+                  {providerModels.map((item) => <button key={item.key} type="button" role="option" aria-checked={item.key === model} className="model-option"
+                    onClick={() => { setModel(item.key); localStorage.setItem(MODEL_STORAGE_KEY, item.key); setModelOpen(false); }}>
+                    <span>{item.name}</span>{item.key === model && <CheckIcon />}
+                  </button>)}
+                  {!providerModels.length && <div className="model-provider-empty">API key belum dikonfigurasi</div>}
+                </div>;
+              })}
+              <div className="model-context-note">Riwayat percakapan ikut dikirim saat model diganti.</div>
             </div>
           )}
         </div>
-        <button className="composer-send" type="submit" aria-label="Kirim pesan" disabled={!prompt.trim() || sending}><SendIcon /></button>
+        <button className="composer-send" type="submit" aria-label="Kirim pesan" disabled={!prompt.trim() || sending || !selectedModel}><SendIcon /></button>
       </form>
     </main>
   );
