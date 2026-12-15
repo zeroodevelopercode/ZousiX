@@ -156,9 +156,11 @@ app.post("/api/chat", async (req, res) => {
     const message = String(req.body?.message || "").trim();
     const requestedSkills = Array.isArray(req.body?.skills) ? req.body.skills.filter((skill) => typeof skill === "string") : [];
     const installedSkills = await readInstalledSkills();
+    // If the frontend does not send a skill selection, automatically load imported skills.
+    const activeSkillIds = requestedSkills.length ? requestedSkills : installedSkills.map((skill) => skill.id);
     const selectedSkills = [
-      ...builtInSkills.filter((skill) => requestedSkills.includes(skill.id)),
-      ...installedSkills.filter((skill) => requestedSkills.includes(skill.id))
+      ...builtInSkills.filter((skill) => activeSkillIds.includes(skill.id)),
+      ...installedSkills.filter((skill) => activeSkillIds.includes(skill.id))
     ];
     if (!message) return res.status(400).json({ error: "Pesan tidak boleh kosong." });
     if (message.length > 20_000) return res.status(413).json({ error: "Pesan terlalu panjang." });
