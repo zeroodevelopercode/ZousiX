@@ -50,6 +50,7 @@ app.post("/api/chat", async (req, res) => {
   try {
     const { baseUrl, model, key } = getProviderSettings({ body: { ...req.body, model: req.body?.model } });
     const message = String(req.body?.message || "").trim();
+    const selectedSkills = Array.isArray(req.body?.skills) ? req.body.skills.filter((skill) => ["coding", "debugging", "writing", "analysis"].includes(skill)) : [];
     if (!message) return res.status(400).json({ error: "Pesan tidak boleh kosong." });
     if (message.length > 20_000) return res.status(413).json({ error: "Pesan terlalu panjang." });
     const response = await fetch(`${baseUrl}/chat/completions`, {
@@ -59,7 +60,13 @@ app.post("/api/chat", async (req, res) => {
         model,
         stream: true,
         messages: [
-          { role: "system", content: "Jawab dengan format Markdown yang jelas. Jika pengguna meminta dibuatkan file atau proyek kode, setiap file harus diberikan dalam blok kode terpisah dan nama file wajib dicantumkan pada info fence, contoh: ```html filename=\"index.html\". Jangan gunakan format nama file untuk contoh kode biasa yang bukan file hasil." },
+          { role: "system", content: [
+            "Jawab dengan format Markdown yang jelas. Jika pengguna meminta dibuatkan file atau proyek kode, setiap file harus diberikan dalam blok kode terpisah dan nama file wajib dicantumkan pada info fence, contoh: ```html filename=\"index.html\". Jangan gunakan format nama file untuk contoh kode biasa yang bukan file hasil.",
+            selectedSkills.includes("coding") ? "Skill Coding aktif: prioritaskan kode yang rapi, konsisten, dan siap diterapkan." : "",
+            selectedSkills.includes("debugging") ? "Skill Debugging aktif: telusuri akar masalah, jelaskan penyebab, lalu berikan perbaikan yang terarah." : "",
+            selectedSkills.includes("writing") ? "Skill Writing aktif: gunakan struktur tulisan yang jelas dan sesuaikan gaya dengan tujuan." : "",
+            selectedSkills.includes("analysis") ? "Skill Analysis aktif: uraikan masalah secara logis dan periksa asumsi sebelum menyimpulkan." : ""
+          ].filter(Boolean).join("\\n\\n") },
           { role: "user", content: message }
         ]
       })
