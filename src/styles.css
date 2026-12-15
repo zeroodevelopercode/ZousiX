@@ -306,3 +306,23 @@ button:focus-visible { outline: 2px solid #c6ad83; outline-offset: 3px; }
   }
 }
 @keyframes tools-pop { from { opacity: 0; transform: translateY(6px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+
+/* Indikator percakapan di tengah header */
+.conversation-indicator { position:absolute; left:50%; top:50%; display:flex; align-items:center; justify-content:center; width:0; height:34px; overflow:hidden; border:1px solid transparent; border-radius:999px; opacity:0; transform:translate(-50%,-50%) scale(.82); transition:width .48s cubic-bezier(.22,1,.36,1),opacity .22s ease,transform .48s cubic-bezier(.22,1,.36,1),padding .4s ease,background-color .3s ease,border-color .3s ease; pointer-events:none; }
+.conversation-indicator.is-drafting { width:36px; height:36px; opacity:1; transform:translate(-50%,-50%) scale(1); border-color:rgba(198,173,131,.35); background:#1c2b42; }
+.indicator-avatar { display:grid; width:100%; height:100%; place-items:center; color:var(--sand); }
+.indicator-avatar svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round; animation:indicator-spin 3.2s linear infinite; }
+.conversation-indicator.is-saved { width:min(44vw,260px); padding:0 15px; opacity:1; transform:translate(-50%,-50%) scale(1); border-color:rgba(198,173,131,.2); background:#1b2a40; }
+.indicator-title { display:block; width:100%; overflow:hidden; color:#e9dfcc; font-size:12px; line-height:1; text-align:center; text-overflow:ellipsis; white-space:nowrap; }
+@keyframes indicator-spin { from { transform:rotate(0deg); } to { transform:rotate(360deg); } }
+.sidebar-conversations { display:flex; min-height:0; flex:1; flex-direction:column; gap:5px; margin-top:27px; overflow-y:auto; scrollbar-width:none; }
+.sidebar-conversations::-webkit-scrollbar { display:none; }
+.sidebar-conversations-heading { padding:0 10px 8px; color:#929eae; font-size:11px; letter-spacing:.35px; }
+.sidebar-conversation { display:block; width:100%; min-height:42px; padding:0 11px; overflow:hidden; border:0; border-radius:11px; color:#d8dce1; background:transparent; font:inherit; font-size:13px; text-align:left; text-overflow:ellipsis; white-space:nowrap; cursor:pointer; }
+.sidebar-conversation span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sidebar-conversation:active,.sidebar-conversation.is-active { color:#f3eee4; background:#22334a; }
+.sidebar-empty { margin:3px 10px; color:#7f8b9b; font-size:12px; }
+.sidebar-profile { margin-top:14px; }
+@media (max-width:390px) { .conversation-indicator.is-saved { width:min(42vw,210px); } }
+@media (prefers-reduced-motion:reduce) { .indicator-avatar svg { animation:none; } }
