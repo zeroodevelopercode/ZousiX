@@ -97,6 +97,25 @@ export default function App() {
   const activeTitle = activeConversation?.title || makeChatTitle(messages.find((item) => item.role === "user")?.content);
   const indicatorMode = prompt.trim() ? "typing" : sending ? "thinking" : activeConversationId && messages.some((item) => item.role === "assistant") ? "saved" : "idle";
 
+  useEffect(() => {
+    if (!fileViewer || !sending) return;
+    const latest = [...messages].reverse().find((item) => item.role === "assistant")?.content || "";
+    const pattern = new RegExp("\\x60{3}([^\\n]*)\\n([\\s\\S]*?)(?:\\x60{3}|$)", "g");
+    let match;
+    while ((match = pattern.exec(latest)) !== null) {
+      const info = match[1].trim();
+      const attr = info.match(new RegExp("(?:filename|file)\\s*=\\s*[\"']?([^\"'\\s]+)", "i"));
+      const ext = info.match(new RegExp("\\b([\\w.-]+\\.(?:html?|css|js|jsx|ts|tsx|json|py|md|svg))\\b", "i"));
+      const filename = (attr || ext)?.[1] || "";
+      const code = match[2].replace(/\\n$/, "");
+      if (filename === fileViewer.filename && code !== fileViewer.code) {
+        setFileViewer((current) => current?.filename === filename ? { ...current, code } : current);
+        break;
+      }
+    }
+  }, [messages, sending, fileViewer]);
+
+
   // Menutup menu saat tap di luar composer atau menekan Escape.
   useEffect(() => {
     if (!toolsOpen && !modelOpen) return;
