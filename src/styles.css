@@ -488,3 +488,12 @@ html, body, #root { height: 100%; overflow: hidden; }
     right: 16px !important;
   }
 }
+
+
+/* Compensate for Android Chrome visual-viewport panning when the keyboard opens. */
+.app-shell > .topbar {
+  top: var(--visual-viewport-offset, 0px) !important;
+  transform: translate3d(0, 0, 0) !important;
+  z-index: 9999 !important;
+  background: var(--bg);
+}
