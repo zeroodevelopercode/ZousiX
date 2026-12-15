@@ -76,16 +76,15 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid #c6ad83; outli
   display: flex; flex: 1; min-height: 0; align-items: center; justify-content: center;
   padding: 78px 0 112px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
 }
-.conversation.has-messages { align-items: flex-start; justify-content: flex-start; }
-.conversation.has-messages .message-list { margin: 0 auto; padding-top: 10px; }
+.conversation.has-messages { align-items: flex-start; justify-content: flex-start; padding-top: 112px; }
+.conversation.has-messages .message-list { margin: 0 auto; padding-top: 44px; }
 .conversation::-webkit-scrollbar { display: none; }
 .welcome { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 19px; width: 100%; text-align: center; animation: welcome-in .65s ease both; }
 .welcome-symbol {
-  display: grid; width: 70px; height: 70px; place-items: center; color: var(--mark);
-  border: 1px solid rgba(198,173,131,.42); border-radius: 24px; background: #1b2b42;
-  box-shadow: 0 10px 30px rgba(4,12,24,.18); transform: rotate(-8deg);
+  display: grid; width: 62px; height: 62px; place-items: center; color: var(--mark);
+  background: transparent; border: 0; box-shadow: none;
 }
-.welcome-symbol svg { width: 42px; height: 42px; overflow: visible; transform: rotate(8deg); }
+.welcome-symbol svg { width: 54px; height: 54px; overflow: visible; animation: mark-turn 12s linear infinite; }
 .welcome-symbol svg g { stroke-width: 3.5; }
 .welcome h1 {
   margin: 0; color: #f3eee4; font-family: "Libre Baskerville", Georgia, serif;
@@ -105,10 +104,11 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid #c6ad83; outli
 .composer-plus-wrap { position: relative; flex: 0 0 auto; }
 .composer-input {
   display: block; flex: 1; min-width: 0; height: 54px; min-height: 54px; max-height: 120px;
-  resize: none; padding: 16px 19px; border: 1px solid #40516a; border-radius: 999px;
+  overflow-y: hidden; scrollbar-width: none; resize: none; padding: 16px 19px; border: 1px solid #40516a; border-radius: 999px;
   outline: 0; color: #f3eee4; background: #192840; box-shadow: 0 8px 24px rgba(4,12,24,.16);
   font: inherit; font-size: 15px; line-height: 1.5;
 }
+.composer-input::-webkit-scrollbar { display: none; }
 .composer-input:focus { border-color: #52627a; }
 .composer-input::placeholder { color: #b6b5ad; opacity: 1; }
 .composer-plus {
@@ -118,8 +118,8 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid #c6ad83; outli
 }
 .composer-plus svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .composer-plus:active { transform: scale(.93); }
- .composer-send {
-  display: grid; width: 42px; height: 42px; flex: 0 0 42px; place-items: center;
+.composer-send {
+  display: grid; width: 54px; height: 54px; flex: 0 0 54px; place-items: center;
   border: 0; border-radius: 50%; color: #17243a; background: #e9dfcc; cursor: pointer;
   transition: transform .18s ease, opacity .18s ease, background .18s ease;
 }
@@ -132,6 +132,7 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid #c6ad83; outli
   box-shadow: 0 12px 35px rgba(0,0,0,.35); font-size: 12px; white-space: nowrap;
 }
 @keyframes welcome-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes mark-turn { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 @keyframes sidebar-backdrop { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sidebar-backdrop-out { from { opacity: 1; } to { opacity: 0; } }
 @keyframes sidebar-enter { from { transform: translateX(-100%); } to { transform: translateX(0); } }
@@ -142,12 +143,13 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid #c6ad83; outli
   .topbar { left: 18px; right: 18px; }
   .conversation { padding: 78px 0 108px; }
   .welcome { gap: 18px; }
-  .welcome-symbol,.welcome-symbol svg { width: 62px; height: 62px; }
+  .welcome-symbol { width: 62px; height: 62px; }
+  .welcome-symbol svg { width: 54px; height: 54px; }
   .welcome h1 { font-size: clamp(20px, 4.2vw, 24px); }
   .composer-dock { right: 18px; bottom: max(20px, env(safe-area-inset-bottom)); left: 18px; gap: 9px; }
   .composer-input { height: 50px; min-height: 50px; padding: 14px 15px; font-size: 14px; }
   .composer-plus { width: 50px; height: 50px; flex-basis: 50px; }
-  .composer-send { width: 40px; height: 40px; flex-basis: 40px; }
+  .composer-send { width: 50px; height: 50px; flex-basis: 50px; }
   .sidebar-panel { width: min(82%, 390px); padding-right: 18px; padding-left: 18px; }
   .sidebar-brand { margin-top: 15px; margin-bottom: 25px; }
   .sidebar-sections { gap: 9px; }
@@ -159,7 +161,7 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid #c6ad83; outli
   .composer-dock { right: 12px; left: 12px; gap: 7px; }
   .composer-input { height: 46px; min-height: 46px; padding: 12px 13px; font-size: 13px; }
   .composer-plus { width: 46px; height: 46px; flex-basis: 46px; }
-  .composer-send { width: 36px; height: 36px; flex-basis: 36px; }
+  .composer-send { width: 46px; height: 46px; flex-basis: 46px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *,*::before,*::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
