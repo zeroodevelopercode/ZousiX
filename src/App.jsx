@@ -69,6 +69,34 @@ function MarkdownText({ value }) {
   })}</div>;
 }
 
+function HtmlPreviewCard({ code, filename = "index.html" }) {
+  const [view, setView] = useState("preview");
+  const [copied, setCopied] = useState(false);
+  async function copyCode() {
+    try { await navigator.clipboard.writeText(code); }
+    catch {
+      const field = document.createElement("textarea");
+      field.value = code; field.style.position = "fixed"; field.style.opacity = "0";
+      document.body.appendChild(field); field.select(); document.execCommand("copy"); field.remove();
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1600);
+  }
+  return <section className="html-preview-card">
+    <div className="html-preview-toolbar">
+      <div className="html-preview-file"><span className="html-preview-file-icon">{"</>"}</span><span><strong>{filename}</strong><small>HTML · Live preview</small></span></div>
+      <div className="html-preview-actions">
+        <div className="html-preview-tabs" role="tablist" aria-label="Tampilan HTML">
+          <button type="button" role="tab" aria-selected={view === "preview"} className={view === "preview" ? "is-active" : ""} onClick={() => setView("preview")}>Preview</button>
+          <button type="button" role="tab" aria-selected={view === "code"} className={view === "code" ? "is-active" : ""} onClick={() => setView("code")}>Code</button>
+        </div>
+        <button className="html-preview-copy" type="button" onClick={copyCode}>{copied ? "Tersalin" : "Salin"}</button>
+      </div>
+    </div>
+    {view === "preview" ? <iframe className="html-preview-frame" title={filename + " live preview"} sandbox="allow-scripts allow-forms" srcDoc={code} /> : <pre className="html-preview-code"><code>{code}</code></pre>}
+  </section>;
+}
+
 function MessageContent({ content, onOpenFile }) {
   const parts = [];
   const pattern = new RegExp("\\x60{3}([^\\n]*)\\n([\\s\\S]*?)(?:\\x60{3}|$)", "g");
@@ -81,12 +109,15 @@ function MessageContent({ content, onOpenFile }) {
     const byAttribute = info.match(new RegExp("(?:filename|file)\\s*=\\s*[\"']?([^\"'\\s]+)", "i"));
     const byExtension = info.match(new RegExp("\\b([\\w.-]+\\.(?:html?|css|js|jsx|ts|tsx|json|py|md|svg))\\b", "i"));
     const filename = (byAttribute || byExtension)?.[1] || "";
-    if (filename) parts.push({ type: "file", filename, code, language: info.split(/\s+/)[0] || "text" });
-    else parts.push({ type: "code", code, language: info.split(/\s+/)[0] || "text" });
+    const language = info.split(/\\s+/)[0]?.toLowerCase() || "text";
+    if (language === "html" || /\\.html?$/i.test(filename)) parts.push({ type: "html", filename: filename || "index.html", code, language });
+    else if (filename) parts.push({ type: "file", filename, code, language });
+    else parts.push({ type: "code", code, language });
     cursor = pattern.lastIndex;
   }
   if (cursor < content.length) parts.push({ type: "text", value: content.slice(cursor) });
   return <div className="message-content">{parts.map((part, index) => {
+    if (part.type === "html") return <HtmlPreviewCard key={index} filename={part.filename} code={part.code} />;
     if (part.type === "file") return <button className="generated-file-card" key={index} type="button" onClick={() => onOpenFile({ filename: part.filename, code: part.code, language: part.language })}><span className="generated-file-icon">{"</>"}</span><span className="generated-file-meta"><strong>{part.filename}</strong><small>{part.language.toUpperCase()} · Buka file</small></span><span className="generated-file-arrow"><RightArrowIcon /></span></button>;
     if (part.type === "code") return <pre className="message-code" key={index}><code>{part.code}</code></pre>;
     return <div className="message-prose" key={index}><MarkdownText value={part.value} /></div>;
