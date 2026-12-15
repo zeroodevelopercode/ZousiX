@@ -37,7 +37,7 @@ BACKEND_PID=$!
 trap 'kill "$BACKEND_PID" 2>/dev/null || true' EXIT INT TERM
 
 for attempt in {1..15}; do
-  if curl -fsS http://127.0.0.1:3002/health >/dev/null; then
+  if curl -fsS http://127.0.0.1:3002/health >/dev/null 2>&1; then
     break
   fi
   if ! kill -0 "$BACKEND_PID" 2>/dev/null; then
@@ -47,7 +47,7 @@ for attempt in {1..15}; do
   sleep 1
 done
 
-if ! curl -fsS http://127.0.0.1:3002/health >/dev/null; then
+if ! curl -fsS http://127.0.0.1:3002/health >/dev/null 2>&1; then
   echo 'Backend tidak merespons di port 3002.'
   exit 1
 fi
