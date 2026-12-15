@@ -139,17 +139,21 @@ button:focus-visible { outline: 2px solid #c6ad83; outline-offset: 3px; }
 
 /* Stage 1: widen the composer first, keeping all controls on the same baseline. */
 .composer-dock.composer-stage-1 {
-  left: 12px; right: 12px; grid-template-columns: 50px minmax(0,1fr) 50px;
-  grid-template-rows: 54px; gap: 10px; padding: 7px;
+  left: 12px; right: 12px; grid-template-columns: minmax(0,1fr);
+  grid-template-rows: 54px; gap: 0; padding: 7px;
   border-color: #40516a; border-radius: 25px; background: #192840;
   box-shadow: 0 10px 30px rgba(4,12,24,.22);
 }
 .composer-dock.composer-stage-1 .composer-input {
-  grid-column: 2; grid-row: 1; height: 54px; min-height: 54px;
-  padding: 14px 17px; border-radius: 18px; background: #22334a;
+  grid-column: 1; grid-row: 1; height: 54px; min-height: 54px;
+  padding: 14px 64px; border-radius: 18px; background: #22334a;
 }
-.composer-dock.composer-stage-1 .composer-plus-wrap { grid-column: 1; grid-row: 1; }
-.composer-dock.composer-stage-1 .composer-send { grid-column: 3; grid-row: 1; }
+.composer-dock.composer-stage-1 .composer-plus-wrap {
+  position: absolute; z-index: 2; left: 8px; top: 50%; transform: translateY(-50%);
+}
+.composer-dock.composer-stage-1 .composer-send {
+  position: absolute; z-index: 2; right: 8px; top: 50%; transform: translateY(-50%);
+}
 .composer-dock.composer-stage-1 .composer-plus,
 .composer-dock.composer-stage-1 .composer-send { width: 50px; height: 50px; }
 
@@ -162,7 +166,7 @@ button:focus-visible { outline: 2px solid #c6ad83; outline-offset: 3px; }
 }
 .composer-dock.composer-stage-2 .composer-input {
   grid-column: 1 / -1; grid-row: 1; min-height: 44px; max-height: 120px;
-  padding: 8px 5px 4px; border: 0; border-radius: 12px;
+  padding: 8px 64px 4px; border: 0; border-radius: 12px;
   background: transparent; box-shadow: none; align-self: start;
 }
 .composer-dock.composer-stage-2 .composer-plus-wrap { grid-column: 2; grid-row: 2; justify-self: end; }
