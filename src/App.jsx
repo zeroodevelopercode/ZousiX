@@ -80,9 +80,7 @@ export default function App() {
             aria-label="Pesan untuk ZousiX"
           />
           <button className="composer-icon mic-button" type="button" aria-label="Mikrofon"><MicIcon /></button>
-          <button className={`voice-button ${prompt.trim() ? "is-send" : ""}`} type="submit" aria-label={prompt.trim() ? "Kirim pesan" : "Voice mode"}>
-            {prompt.trim() ? <span className="send-arrow">↑</span> : <WaveIcon />}
-          </button>
+
         </form>
       </div>
     </main>
