@@ -4,7 +4,7 @@ import cors from "cors";
 import rateLimit from "express-rate-limit";
 
 const app = express();
-const port = Number(process.env.PORT || 3001);
+const port = Number(process.env.PORT || 3002);
 const providerBaseUrl = (process.env.AI_BASE_URL || "https://bansos.gratis/v1").replace(/\/+$/, "");
 const providerKey = process.env.AI_API_KEY || "";
 const defaultModel = process.env.AI_MODEL || "claude-opus-5.5";
