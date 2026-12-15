@@ -105,14 +105,20 @@ app.post("/api/skills/import", async (req, res) => {
   try {
     const input = String(req.body?.url || "").trim();
     if (!input || input.length > 2048) return res.status(400).json({ error: "URL skill tidak valid." });
-    const skillUrl = await resolveSkillMarkdownUrl(input);
-    const response = await fetch(skillUrl, { headers: { Accept: "text/plain", "User-Agent": "ZousiX-Skills/1.0" }, signal: AbortSignal.timeout(12000) });
+    const resolved = await resolveSkillMarkdownUrl(input);
+    const response = await fetch(resolved.skillUrl, { headers: { Accept: "text/plain", "User-Agent": "ZousiX-Skills/1.0" }, signal: AbortSignal.timeout(12000) });
     if (!response.ok) return res.status(response.status).json({ error: `Gagal mengambil SKILL.md (HTTP ${response.status}).` });
-    const markdown = await response.text();
-    if (!markdown.trim() || markdown.length > 30000) return res.status(400).json({ error: "Isi SKILL.md kosong atau melebihi batas 30 KB." });
+    let markdown = await response.text();
+    for (const extraUrl of resolved.extraUrls) {
+      const extraResponse = await fetch(extraUrl, { headers: { Accept: "text/plain", "User-Agent": "ZousiX-Skills/1.0" }, signal: AbortSignal.timeout(12000) });
+      if (!extraResponse.ok) throw new Error(`Gagal mengambil instruksi tambahan (HTTP ${extraResponse.status}).`);
+      const extraMarkdown = await extraResponse.text();
+      markdown = `# Core instructions\n\n${extraMarkdown}\n\n# Skill-specific instructions\n\n${markdown}`;
+    }
+    if (!markdown.trim() || markdown.length > 30000) return res.status(400).json({ error: "Isi skill kosong atau melebihi batas 30 KB." });
     const heading = markdown.match(/^#\s+(.+)$/m);
     const name = heading?.[1]?.trim().slice(0, 80) || "Imported skill";
-    const id = `github-${Buffer.from(skillUrl).toString("base64url").slice(0, 24)}`;
+    const id = `github-${Buffer.from(resolved.skillUrl).toString("base64url").slice(0, 24)}`;
     const installed = await readInstalledSkills();
     const skill = { id, name, description: `Skill dari GitHub · ${new URL(input).pathname}`, source: input, instructions: markdown, installedAt: new Date().toISOString() };
     await saveInstalledSkills([...installed.filter((item) => item.id !== id), skill]);
