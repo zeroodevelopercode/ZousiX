@@ -278,18 +278,14 @@ export default function App() {
     fetch(`${API_BASE}/api/config`).then((r) => r.ok ? r.json() : null).then((data) => {
       const serverModels = Array.isArray(data?.models) && data.models.length ? data.models : DEFAULT_MODELS;
       setAvailableModels(serverModels);
-      setModel((current) => {
-        const saved = localStorage.getItem(MODEL_STORAGE_KEY);
-        const next = saved && serverModels.includes(saved) ? saved : (serverModels.includes(current) ? current : data?.model || serverModels[0]);
-        return next;
-      });
+      const saved = localStorage.getItem(MODEL_STORAGE_KEY);
+      const nextModel = saved && serverModels.includes(saved)
+        ? saved
+        : (data?.model && serverModels.includes(data.model) ? data.model : serverModels[0]);
+      setModel(nextModel);
       if (data?.baseUrl) setBaseUrl(data.baseUrl);
     }).catch(() => {});
   }, []);
-
-  useEffect(() => {
-    if (availableModels.includes(model)) localStorage.setItem(MODEL_STORAGE_KEY, model);
-  }, [model, availableModels]);
 
   function closeSidebar() { setMenuClosing(true); }
   async function testConnection() {
@@ -439,7 +435,7 @@ export default function App() {
             <div className="model-popover" role="listbox" aria-label="Daftar model">
               {availableModels.map((item) => (
                 <button key={item} type="button" role="option" aria-checked={item === model} className="model-option"
-                  onClick={() => { setModel(item); setModelOpen(false); }}>
+                  onClick={() => { setModel(item); localStorage.setItem(MODEL_STORAGE_KEY, item); setModelOpen(false); }}>
                   <span>{prettyModel(item)}</span>{item === model && <CheckIcon />}
                 </button>
               ))}
