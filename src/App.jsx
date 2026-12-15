@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
 const MODELS = [
@@ -20,6 +20,7 @@ function SidebarIcon({ type }) {
 export default function App() {
   const [prompt, setPrompt] = useState("");
   const [composerStage, setComposerStage] = useState(0);
+  const [viewportW, setViewportW] = useState(() => document.documentElement.clientWidth);
   const [messages, setMessages] = useState([]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuClosing, setMenuClosing] = useState(false);
@@ -34,68 +35,95 @@ export default function App() {
   const [sending, setSending] = useState(false);
   const conversationRef = useRef(null);
   const wasAtBottomRef = useRef(true);
+  const dockRef = useRef(null);
+  const inputRef = useRef(null);
+  const probeRef = useRef(null);
 
+  // Lebar viewport dipantau supaya tahap composer dihitung ulang saat rotasi / resize.
   useEffect(() => {
-    const input = document.querySelector(".composer-input");
-    const dock = document.querySelector(".composer-dock");
-    if (!input || !dock) return;
+    const onResize = () => setViewportW(document.documentElement.clientWidth);
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      probeRef.current?.remove();
+      probeRef.current = null;
+    };
+  }, []);
+
+  // Menentukan tahap composer (0 = pil, 1 = melebar, 2 = teks naik + tombol turun)
+  // dan tinggi teks untuk tahap 2. Semua ukuran dibaca dari CSS variables di
+  // .composer-dock, jadi CSS dan JS tidak pernah selisih.
+  // useLayoutEffect: tahap diputuskan sebelum browser menggambar frame -> tidak ada kedipan.
+  useLayoutEffect(() => {
+    const dock = dockRef.current;
+    const input = inputRef.current;
+    if (!dock || !input) return;
 
     if (!prompt) {
-      input.style.height = "";
       setComposerStage(0);
+      input.style.overflowY = "hidden";
+      input.scrollTop = 0;
       return;
     }
 
-    const viewport = window.innerWidth;
-    const baseHeight = viewport <= 390 ? 46 : viewport <= 700 ? 50 : 54;
-    const baseGap = viewport <= 390 ? 7 : viewport <= 700 ? 9 : 11;
-    const dockWidth = dock.getBoundingClientRect().width;
-    const initialInputPadding = viewport <= 390 ? 26 : viewport <= 700 ? 30 : 38;
-    const initialTextWidth = dockWidth - baseHeight * 2 - baseGap * 2 - initialInputPadding;
-    const stageMargins = viewport <= 390 ? 16 : viewport <= 700 ? 20 : 24;
-    const stageCardPadding = viewport <= 390 ? 12 : viewport <= 700 ? 14 : 14;
-    const stageInputPadding = viewport <= 390 ? 108 : viewport <= 700 ? 116 : 128;
-    const wideTextWidth = Math.max(120, viewport - stageMargins - stageCardPadding - stageInputPadding);
+    const cs = getComputedStyle(dock);
+    const v = (name) => Number.parseFloat(cs.getPropertyValue(name)) || 0;
+    const vw = document.documentElement.clientWidth;
+    const border = 2;
 
-    const styles = window.getComputedStyle(input);
-    const measure = (width) => {
-      const probe = document.createElement("textarea");
-      probe.value = prompt;
+    // lebar area teks yang sebenarnya di tiap tahap
+    const w0 = vw - 2 * v("--side0") - 2 * (v("--btn0") + v("--gap0")) - 2 * v("--tx0") - border;
+    const w1 = vw - 2 * v("--side1") - 2 * v("--pad1") - 2 * v("--tx1") - border;
+    const w2 = vw - 2 * v("--side2") - 2 * v("--pad2") - 2 * v("--tx2") - border;
+
+    const inputStyle = getComputedStyle(input);
+    const oneLine = Number.parseFloat(inputStyle.lineHeight) || 22;
+
+    // satu probe dipakai ulang (tidak dibuat/dibuang tiap ketikan)
+    let probe = probeRef.current;
+    if (!probe) {
+      probe = document.createElement("textarea");
+      probe.setAttribute("aria-hidden", "true");
+      probe.tabIndex = -1;
       Object.assign(probe.style, {
         position: "fixed", left: "-10000px", top: "0", visibility: "hidden",
-        display: "block", width: `${width}px`, height: "auto",
-        minHeight: "0", maxHeight: "none", padding: "0",
-        border: "0", boxSizing: "content-box", overflow: "hidden",
-        whiteSpace: "pre-wrap", overflowWrap: "break-word",
-        fontFamily: styles.fontFamily, fontSize: styles.fontSize,
-        fontWeight: styles.fontWeight, letterSpacing: styles.letterSpacing,
-        lineHeight: styles.lineHeight
+        display: "block", height: "auto", minHeight: "0", maxHeight: "none",
+        padding: "0", border: "0", boxSizing: "content-box", overflow: "hidden",
+        whiteSpace: "pre-wrap", overflowWrap: "break-word"
       });
       document.body.appendChild(probe);
-      const height = probe.scrollHeight;
-      probe.remove();
-      return height;
+      probeRef.current = probe;
+    }
+    Object.assign(probe.style, {
+      fontFamily: inputStyle.fontFamily, fontSize: inputStyle.fontSize,
+      fontWeight: inputStyle.fontWeight, letterSpacing: inputStyle.letterSpacing,
+      lineHeight: inputStyle.lineHeight
+    });
+    probe.value = prompt;
+    const measure = (width) => {
+      probe.style.width = `${Math.max(40, width)}px`;
+      return probe.scrollHeight;
     };
 
-    const oneLine = Number.parseFloat(styles.lineHeight) || 21;
-    const initialOverflow = measure(initialTextWidth) > oneLine + 1;
-    const wideOverflow = measure(wideTextWidth) > oneLine + 1;
-    const nextStage = composerStage === 0
-      ? (initialOverflow ? (wideOverflow ? 2 : 1) : 0)
-      : composerStage === 1
-        ? (wideOverflow ? 2 : (initialOverflow ? 1 : 0))
-        : (wideOverflow ? 2 : (initialOverflow ? 1 : 0));
+    // Keputusan murni dari isi teks (tanpa melihat tahap sekarang) -> tidak bisa
+    // bolak-balik / berkedip di batas pergantian tahap.
+    const overflowsPill = measure(w0) > oneLine + 1;
+    const overflowsWide = measure(w1) > oneLine + 1;
+    const nextStage = overflowsWide ? 2 : overflowsPill ? 1 : 0;
 
-    if (nextStage !== composerStage) setComposerStage(nextStage);
+    // tinggi teks tahap 2 (maks 5 baris), dikirim ke CSS sebagai variabel
+    const maxText = Math.round(oneLine * 5);
+    const rawH = measure(w2);
+    const textH = Math.min(maxText, Math.max(oneLine, rawH));
+    dock.style.setProperty("--text-h", `${Math.round(textH)}px`);
 
-    input.style.height = "auto";
-    if (nextStage === 2) {
-      const probeHeight = measure(wideTextWidth);
-      input.style.height = `${Math.min(120, Math.max(2 * oneLine, probeHeight))}px`;
-    } else {
-      input.style.height = "";
-    }
-  }, [prompt, composerStage]);
+    const scrolls = rawH > maxText + 1;
+    input.style.overflowY = nextStage === 2 && scrolls ? "auto" : "hidden";
+    // saat tinggi sedang beranimasi, jangan biarkan teks "terdorong" ke atas
+    if (!scrolls) input.scrollTop = 0;
+
+    setComposerStage(nextStage);
+  }, [prompt, viewportW]);
 
   useEffect(() => {
     const container = conversationRef.current;
@@ -190,13 +218,13 @@ export default function App() {
           <div className="message-list">{messages.map((message, index) => <article className={message.role === "user" ? "user-message" : "assistant-message"} key={index}>{message.content}</article>)}{sending && <p className="connection-note">ZousiX sedang berpikir...</p>}</div>}
       </section>
 
-      <form className={`composer-dock composer-stage-${composerStage}`} onSubmit={sendMessage}>
+      <form ref={dockRef} className={`composer-dock composer-stage-${composerStage}`} onSubmit={sendMessage}>
         <div className="composer-plus-wrap">
           <button className="composer-plus" type="button" aria-label="Lampiran" aria-expanded={toolsOpen} onClick={() => setToolsOpen((open) => !open)}><PlusIcon /></button>
           {toolsOpen && <div className="tools-popover">Lampiran akan tersedia segera.</div>}
         </div>
-        <textarea className="composer-input" value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => {
-          if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); if (prompt.trim()) sendMessage(event); }
+        <textarea ref={inputRef} className="composer-input" value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => {
+          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); if (prompt.trim()) sendMessage(event); }
         }} placeholder="Tulis pesan untuk ZousiX..." rows={1} aria-label="Pesan untuk ZousiX" />
         <button className="composer-send" type="submit" aria-label="Kirim pesan" disabled={!prompt.trim() || sending}><SendIcon /></button>
       </form>
