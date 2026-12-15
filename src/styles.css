@@ -450,3 +450,41 @@ html, body, #root { height: 100%; overflow: hidden; }
 @media (max-width:700px) {
   .topbar { left:auto;right:auto;width:100%; }
 }
+
+
+/* Hard-pin the app header to the viewport; it must not participate in
+   the flex layout or move when the composer/Android keyboard changes size. */
+.app-shell > .topbar {
+  position: fixed !important;
+  top: 0 !important;
+  left: 24px !important;
+  right: 24px !important;
+  width: auto !important;
+  height: calc(48px + env(safe-area-inset-top)) !important;
+  min-height: calc(48px + env(safe-area-inset-top)) !important;
+  margin: 0 !important;
+  padding: env(safe-area-inset-top) 0 0 !important;
+  flex: none !important;
+  transform: translate3d(0, 0, 0) !important;
+  will-change: auto !important;
+  z-index: 30 !important;
+  isolation: isolate;
+}
+.app-shell > .topbar .icon-button {
+  align-self: center;
+}
+.app-shell > .topbar .conversation-indicator {
+  top: calc((48px + env(safe-area-inset-top)) / 2);
+}
+@media (max-width:700px) {
+  .app-shell > .topbar {
+    left: 18px !important;
+    right: 18px !important;
+  }
+}
+@media (max-width:390px) {
+  .app-shell > .topbar {
+    left: 16px !important;
+    right: 16px !important;
+  }
+}
