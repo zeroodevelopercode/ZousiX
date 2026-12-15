@@ -355,7 +355,7 @@ export default function App() {
     <main className="app-shell">
       <header className="topbar">
         <button className="icon-button menu-button" type="button" aria-label="Buka sidebar" aria-expanded={menuOpen} onClick={() => { setMenuClosing(false); setMenuOpen(true); }}><MenuIcon /></button>
-        <div className={`conversation-indicator is-${indicatorMode}`} aria-live="polite">{indicatorMode === "typing" ? <ActivityDots /> : indicatorMode === "saved" ? <span className="indicator-title">{activeTitle}</span> : <span className="indicator-avatar"><UserIcon /></span>}</div>
+        <div className={`conversation-indicator is-${indicatorMode}`} aria-live="polite">{indicatorMode === "typing" ? <ActivityDots /> : indicatorMode === "saved" ? <span className="indicator-title">{activeTitle}</span> : <span className="indicator-avatar"><SparkMark /></span>}</div>
         <button className="icon-button ghost-button" type="button" aria-label="Pembicaraan baru" title="Pembicaraan baru" onClick={startNewChat}><GhostIcon /></button>
       </header>
 
