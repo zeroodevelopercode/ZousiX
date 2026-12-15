@@ -112,7 +112,7 @@ async function getCatalog(providerId) {
     const entries = Array.isArray(payload.data) ? payload.data : Array.isArray(payload.models) ? payload.models : [];
     return entries.filter((item) => typeof item.id === "string" && item.id.trim())
       // Batch-only models cannot serve interactive chat/completions requests.
-      .filter((item) => !/:batch(?:$|[:/])/i.test(item.id) && !/\\bbatch\\b/i.test(item.id))
+      .filter((item) => !/:batch(?:$|[:/])/i.test(item.id))
       // This Groq model currently requires separate organization terms acceptance.
       .filter((item) => !(providerId === "groq" && item.id === "canopylabs/orpheus-arabic-saudi"))
       .filter((item) => item.active !== false)
