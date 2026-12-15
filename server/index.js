@@ -42,49 +42,57 @@ async function resolveSkillMarkdownUrl(input) {
   const url = new URL(input);
   if (url.hostname === "raw.githubusercontent.com") {
     if (!url.pathname.toLowerCase().endsWith("skill.md")) throw new Error("URL raw GitHub harus mengarah langsung ke file SKILL.md.");
-    return url.toString();
+    return { skillUrl: url.toString(), extraUrls: [] };
   }
   if (url.hostname !== "github.com") throw new Error("Untuk keamanan, URL skill hanya mendukung GitHub.");
   const parts = url.pathname.split("/").filter(Boolean);
   if (parts.length < 2) throw new Error("Gunakan URL repository, folder skill, atau file SKILL.md GitHub.");
-  const [owner, repo, kind, ...rest] = parts;
+  const owner = parts[0];
+  const repo = parts[1].replace(/\.git$/i, "");
+  const kind = parts[2];
+  const rest = parts.slice(3);
   let branch;
   let requestedPath = "";
   if (kind === "tree" || kind === "blob") {
     if (!rest.length) throw new Error("URL GitHub tidak memiliki branch.");
-    branch = rest.shift();
-    requestedPath = rest.join("/");
+    branch = rest[0];
+    requestedPath = rest.slice(1).join("/");
   }
+  const rawUrl = (filePath) => `https://raw.githubusercontent.com/${owner}/${repo}/${encodeURIComponent(branch)}/${filePath.split("/").map(encodeURIComponent).join("/")}`;
   if (kind === "blob" && requestedPath.toLowerCase().endsWith("skill.md")) {
-    return `https://raw.githubusercontent.com/${owner}/${repo}/${encodeURIComponent(branch)}/${requestedPath.split("/").map(encodeURIComponent).join("/")}`;
+    return { skillUrl: rawUrl(requestedPath), extraUrls: [] };
   }
   const apiHeaders = { Accept: "application/vnd.github+json", "User-Agent": "ZousiX-Skills/1.0" };
-  let repoInfo;
   if (!branch) {
     const meta = await fetch(`https://api.github.com/repos/${owner}/${repo}`, { headers: apiHeaders, signal: AbortSignal.timeout(12000) });
-    if (!meta.ok) throw new Error(`Tidak dapat membaca repository GitHub (HTTP ${meta.status}).`);
-    repoInfo = await meta.json();
-    branch = repoInfo.default_branch;
+    if (!meta.ok) throw new Error(`Tidak dapat membaca repository GitHub (HTTP ${meta.status}). Pastikan URL repository benar dan repository bersifat publik.`);
+    branch = (await meta.json()).default_branch;
   }
   const treeResponse = await fetch(`https://api.github.com/repos/${owner}/${repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`, { headers: apiHeaders, signal: AbortSignal.timeout(20000) });
-  if (!treeResponse.ok) throw new Error(`Tidak dapat membaca struktur repository (HTTP ${treeResponse.status}). Pastikan branch dan repository benar.`);
+  if (!treeResponse.ok) throw new Error(`Tidak dapat membaca struktur repository (HTTP ${treeResponse.status}).`);
   const treeData = await treeResponse.json();
   const prefix = requestedPath.replace(/\/$/, "");
-  const matches = (treeData.tree || [])
+  const files = treeData.tree || [];
+  const matches = files
     .filter((entry) => entry.type === "blob" && entry.path.toLowerCase().endsWith("skill.md"))
     .filter((entry) => !prefix || entry.path === prefix || entry.path.startsWith(prefix + "/"))
-    .sort((a, b) => {
-      const aExact = a.path.toLowerCase() === (prefix + "/skill.md").toLowerCase() ? 0 : 1;
-      const bExact = b.path.toLowerCase() === (prefix + "/skill.md").toLowerCase() ? 0 : 1;
-      return aExact - bExact || a.path.length - b.path.length;
+    .sort((x, y) => {
+      const xExact = x.path.toLowerCase() === (prefix + "/skill.md").toLowerCase() ? 0 : 1;
+      const yExact = y.path.toLowerCase() === (prefix + "/skill.md").toLowerCase() ? 0 : 1;
+      return xExact - yExact || x.path.length - y.path.length;
     });
   if (!matches.length) throw new Error(prefix ? `SKILL.md tidak ditemukan di folder "${prefix}" atau subfoldernya.` : "Repository ini tidak memiliki file SKILL.md.");
-  if (matches.length > 1 && !prefix) {
-    const choices = matches.slice(0, 12).map((entry) => entry.path);
-    throw new Error(`Ditemukan beberapa skill. Masukkan URL folder skill yang diinginkan. Kandidat: ${choices.join(", ")}`);
+  let selected = matches[0];
+  if (!prefix && matches.length > 1) {
+    const repoSlug = repo.toLowerCase().replace(/[^a-z0-9]+/g, "");
+    selected = matches.find((entry) => entry.path.toLowerCase().split("/").some((part) => part.replace(/[^a-z0-9]+/g, "") === repoSlug)) || selected;
   }
-  const skillPath = matches[0].path;
-  return `https://raw.githubusercontent.com/${owner}/${repo}/${encodeURIComponent(branch)}/${skillPath.split("/").map(encodeURIComponent).join("/")}`;
+  const extraUrls = [];
+  // Some repositories keep the core instructions beside the skill folder rather than inside SKILL.md.
+  if (!prefix && repo.toLowerCase() === "anti-slop" && files.some((entry) => entry.type === "blob" && entry.path === "antislop.md")) {
+    extraUrls.push(rawUrl("antislop.md"));
+  }
+  return { skillUrl: rawUrl(selected.path), extraUrls };
 }
 
 app.get("/health", (_req, res) => res.json({ ok: true, service: "zousix-api" }));
