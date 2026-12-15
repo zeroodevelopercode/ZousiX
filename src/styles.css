@@ -107,7 +107,7 @@ button:focus-visible { outline: 2px solid #c6ad83; outline-offset: 3px; }
     gap .62s cubic-bezier(.22,1,.36,1), padding .62s cubic-bezier(.22,1,.36,1),
     background .55s ease, border-color .55s ease, box-shadow .62s ease, border-radius .62s ease;
 }
-.composer-plus-wrap { position: relative; grid-column: 1; grid-row: 1; justify-self: start; transition: transform .68s cubic-bezier(.22,1,.36,1); }
+.composer-plus-wrap { position: relative; grid-column: 1; grid-row: 1; justify-self: start; transition: left .72s cubic-bezier(.22,1,.36,1), top .72s cubic-bezier(.22,1,.36,1), right .72s cubic-bezier(.22,1,.36,1), bottom .72s cubic-bezier(.22,1,.36,1), transform .62s cubic-bezier(.22,1,.36,1); }
 .composer-input {
   display: block; grid-column: 2; grid-row: 1; width: 100%; min-width: 0; height: 54px; min-height: 54px; max-height: 120px;
   overflow-y: hidden; scrollbar-width: none; resize: none; padding: 16px 19px; border: 1px solid #40516a; border-radius: 999px;
@@ -169,10 +169,15 @@ button:focus-visible { outline: 2px solid #c6ad83; outline-offset: 3px; }
   padding: 8px 64px 4px; border: 0; border-radius: 12px;
   background: transparent; box-shadow: none; align-self: start;
 }
-.composer-dock.composer-stage-2 .composer-plus-wrap { grid-column: 2; grid-row: 2; justify-self: end; }
+.composer-dock.composer-stage-2 .composer-plus-wrap {
+  position: absolute; z-index: 2; left: calc(100% - 106px); right: auto;
+  top: calc(100% - 54px); bottom: auto; transform: none;
+}
 .composer-dock.composer-stage-2 .composer-plus,
 .composer-dock.composer-stage-2 .composer-send { width: 44px; height: 44px; }
-.composer-dock.composer-stage-2 .composer-send { grid-column: 3; grid-row: 2; }
+.composer-dock.composer-stage-2 .composer-send {
+  position: absolute; z-index: 2; right: 10px; bottom: 10px; left: auto; top: auto;
+}
 .composer-dock.composer-stage-2 .tools-popover { bottom: 54px; }
 .tools-popover { bottom: 54px; }
 .tools-popover {
@@ -201,7 +206,9 @@ button:focus-visible { outline: 2px solid #c6ad83; outline-offset: 3px; }
   .composer-dock.composer-stage-1 { left: 10px; right: 10px; grid-template-rows: 50px; }
   .composer-dock.composer-stage-1 .composer-input { height: 50px; min-height: 50px; padding-left: 58px; padding-right: 58px; }
   .composer-dock.composer-stage-1 .composer-plus, .composer-dock.composer-stage-1 .composer-send { width: 46px; height: 46px; }
-  .composer-dock.composer-stage-2 { left: 10px; right: 10px; grid-template-columns: minmax(0,1fr) 44px 44px; grid-template-rows: minmax(44px,auto) 44px; } 
+  .composer-dock.composer-stage-2 { left: 10px; right: 10px; grid-template-columns: minmax(0,1fr) 44px 44px; grid-template-rows: minmax(44px,auto) 44px; }
+  .composer-dock.composer-stage-2 .composer-plus-wrap { left: calc(100% - 106px); top: calc(100% - 54px); }
+  .composer-dock.composer-stage-2 .composer-send { right: 10px; bottom: 10px; } 
   .composer-dock.composer-stage-2 .composer-input { padding-left: 58px; padding-right: 58px; }
   .composer-input { height: 50px; min-height: 50px; padding: 14px 15px; font-size: 14px; }
   .composer-plus { width: 50px; height: 50px; flex-basis: 50px; }
@@ -219,6 +226,8 @@ button:focus-visible { outline: 2px solid #c6ad83; outline-offset: 3px; }
   .composer-dock.composer-stage-1 .composer-input { height: 46px; min-height: 46px; padding-left: 54px; padding-right: 54px; }
   .composer-dock.composer-stage-1 .composer-plus, .composer-dock.composer-stage-1 .composer-send { width: 42px; height: 42px; }
   .composer-dock.composer-stage-2 { left: 8px; right: 8px; grid-template-columns: minmax(0,1fr) 42px 42px; grid-template-rows: minmax(44px,auto) 42px; gap: 7px; padding: 8px; }
+  .composer-dock.composer-stage-2 .composer-plus-wrap { left: calc(100% - 100px); top: calc(100% - 52px); }
+  .composer-dock.composer-stage-2 .composer-send { right: 8px; bottom: 8px; }
   .composer-dock.composer-stage-2 .composer-input { padding-left: 54px; padding-right: 54px; }
   .composer-input { height: 46px; min-height: 46px; padding: 12px 13px; font-size: 13px; }
   .composer-plus { width: 46px; height: 46px; flex-basis: 46px; }
