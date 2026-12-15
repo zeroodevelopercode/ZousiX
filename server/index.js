@@ -105,24 +105,32 @@ app.get("/health", (_req, res) => res.json({ ok: true, service: "zousix-api" }))
 async function getCatalog(providerId) {
   const config = providers[providerId];
   if (!config?.key) return [];
+  // OpenCode free-tier models are restricted to requests made inside OpenCode.
+  // Third-party clients such as ZousiX receive 403 for those free models.
+  if (providerId === "opencode") return [];
   try {
     const response = await fetch(`${config.baseUrl}/models`, { headers: { Authorization: `Bearer ${config.key}` }, signal: AbortSignal.timeout(12000) });
     if (!response.ok) return [];
     const payload = await response.json();
     const entries = Array.isArray(payload.data) ? payload.data : Array.isArray(payload.models) ? payload.models : [];
-    return entries.filter((item) => typeof item.id === "string" && item.id.trim())
+    const usable = entries.filter((item) => typeof item.id === "string" && item.id.trim())
+      // OpenRouter: only free-variant models, never paid models.
+      .filter((item) => providerId !== "openrouter" || item.id.endsWith(":free"))
       // Batch-only models cannot serve interactive chat/completions requests.
       .filter((item) => !/:batch(?:$|[:/])/i.test(item.id))
-      // This Groq model currently requires separate organization terms acceptance.
+      // This Groq model requires separate organization terms acceptance.
       .filter((item) => !(providerId === "groq" && item.id === "canopylabs/orpheus-arabic-saudi"))
       .filter((item) => item.active !== false)
-      .filter((item) => providerId !== "opencode" || zenChatModels.has(item.id))
       .map((item) => ({ id: item.id, name: item.name || item.id }));
+    if (providerId === "openrouter") {
+      return [{ id: "openrouter/free", name: "Auto Router (Free)" }, ...usable.filter((item) => item.id !== "openrouter/free")];
+    }
+    return usable;
   } catch { return []; }
 }
 app.get("/api/config", async (_req, res) => {
   const catalog = await Promise.all(Object.keys(providers).map(async (id) => ({
-    id, name: providers[id].name, configured: Boolean(providers[id].key), models: await getCatalog(id)
+    id, name: providers[id].name, configured: Boolean(providers[id].key), models: await getCatalog(id), notice: id === "opencode" ? "Model gratis OpenCode hanya bisa dipakai dari aplikasi OpenCode, bukan aplikasi pihak ketiga seperti ZousiX." : id === "groq" ? "Model mengikuti batas penggunaan paket gratis Groq." : "Hanya model gratis yang ditampilkan."
   })));
   res.json({ providers: catalog, rateLimit: 20 });
 });
