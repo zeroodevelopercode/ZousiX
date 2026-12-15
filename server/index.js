@@ -38,24 +38,52 @@ async function saveInstalledSkills(skills) {
   await mkdir(path.dirname(skillsFile), { recursive: true });
   await writeFile(skillsFile, JSON.stringify(skills, null, 2), "utf8");
 }
-function resolveSkillMarkdownUrl(input) {
+async function resolveSkillMarkdownUrl(input) {
   const url = new URL(input);
   if (url.hostname === "raw.githubusercontent.com") {
-    if (!url.pathname.toLowerCase().endsWith("skill.md")) throw new Error("URL raw GitHub harus mengarah ke file SKILL.md.");
+    if (!url.pathname.toLowerCase().endsWith("skill.md")) throw new Error("URL raw GitHub harus mengarah langsung ke file SKILL.md.");
     return url.toString();
   }
-  if (url.hostname !== "github.com") throw new Error("Untuk keamanan, URL skill saat ini hanya mendukung GitHub.");
+  if (url.hostname !== "github.com") throw new Error("Untuk keamanan, URL skill hanya mendukung GitHub.");
   const parts = url.pathname.split("/").filter(Boolean);
-  if (parts.length < 2) throw new Error("Gunakan URL repository atau folder skill GitHub.");
+  if (parts.length < 2) throw new Error("Gunakan URL repository, folder skill, atau file SKILL.md GitHub.");
   const [owner, repo, kind, ...rest] = parts;
-  let branch = "main";
-  let skillPath = "SKILL.md";
-  if (kind === "blob" || kind === "tree") {
-    if (rest.length < 1) throw new Error("URL GitHub tidak memiliki branch atau path.");
+  let branch;
+  let requestedPath = "";
+  if (kind === "tree" || kind === "blob") {
+    if (!rest.length) throw new Error("URL GitHub tidak memiliki branch.");
     branch = rest.shift();
-    skillPath = rest.length ? rest.join("/") : "SKILL.md";
-    if (!skillPath.toLowerCase().endsWith("skill.md")) skillPath = skillPath.replace(/\/$/, "") + "/SKILL.md";
+    requestedPath = rest.join("/");
   }
+  if (kind === "blob" && requestedPath.toLowerCase().endsWith("skill.md")) {
+    return `https://raw.githubusercontent.com/${owner}/${repo}/${encodeURIComponent(branch)}/${requestedPath.split("/").map(encodeURIComponent).join("/")}`;
+  }
+  const apiHeaders = { Accept: "application/vnd.github+json", "User-Agent": "ZousiX-Skills/1.0" };
+  let repoInfo;
+  if (!branch) {
+    const meta = await fetch(`https://api.github.com/repos/${owner}/${repo}`, { headers: apiHeaders, signal: AbortSignal.timeout(12000) });
+    if (!meta.ok) throw new Error(`Tidak dapat membaca repository GitHub (HTTP ${meta.status}).`);
+    repoInfo = await meta.json();
+    branch = repoInfo.default_branch;
+  }
+  const treeResponse = await fetch(`https://api.github.com/repos/${owner}/${repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`, { headers: apiHeaders, signal: AbortSignal.timeout(20000) });
+  if (!treeResponse.ok) throw new Error(`Tidak dapat membaca struktur repository (HTTP ${treeResponse.status}). Pastikan branch dan repository benar.`);
+  const treeData = await treeResponse.json();
+  const prefix = requestedPath.replace(/\/$/, "");
+  const matches = (treeData.tree || [])
+    .filter((entry) => entry.type === "blob" && entry.path.toLowerCase().endsWith("skill.md"))
+    .filter((entry) => !prefix || entry.path === prefix || entry.path.startsWith(prefix + "/"))
+    .sort((a, b) => {
+      const aExact = a.path.toLowerCase() === (prefix + "/skill.md").toLowerCase() ? 0 : 1;
+      const bExact = b.path.toLowerCase() === (prefix + "/skill.md").toLowerCase() ? 0 : 1;
+      return aExact - bExact || a.path.length - b.path.length;
+    });
+  if (!matches.length) throw new Error(prefix ? `SKILL.md tidak ditemukan di folder "${prefix}" atau subfoldernya.` : "Repository ini tidak memiliki file SKILL.md.");
+  if (matches.length > 1 && !prefix) {
+    const choices = matches.slice(0, 12).map((entry) => entry.path);
+    throw new Error(`Ditemukan beberapa skill. Masukkan URL folder skill yang diinginkan. Kandidat: ${choices.join(", ")}`);
+  }
+  const skillPath = matches[0].path;
   return `https://raw.githubusercontent.com/${owner}/${repo}/${encodeURIComponent(branch)}/${skillPath.split("/").map(encodeURIComponent).join("/")}`;
 }
 
@@ -69,7 +97,7 @@ app.post("/api/skills/import", async (req, res) => {
   try {
     const input = String(req.body?.url || "").trim();
     if (!input || input.length > 2048) return res.status(400).json({ error: "URL skill tidak valid." });
-    const skillUrl = resolveSkillMarkdownUrl(input);
+    const skillUrl = await resolveSkillMarkdownUrl(input);
     const response = await fetch(skillUrl, { headers: { Accept: "text/plain", "User-Agent": "ZousiX-Skills/1.0" }, signal: AbortSignal.timeout(12000) });
     if (!response.ok) return res.status(response.status).json({ error: `Gagal mengambil SKILL.md (HTTP ${response.status}).` });
     const markdown = await response.text();
