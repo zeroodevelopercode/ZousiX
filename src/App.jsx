@@ -16,7 +16,7 @@ function WaveIcon() {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-7v10m4-13v16m4-12v8m4-10v12m3-8v4" /></svg>;
 }
 function SparkMark() {
-  return <svg viewBox="0 0 64 64" aria-hidden="true"><g stroke="currentColor" strokeWidth="4.5" strokeLinecap="round"><path d="M32 4v56M4 32h56M12.2 12.2l39.6 39.6M51.8 12.2 12.2 51.8M22 6l20 52M6 22l52 20M42 6 22 58M6 42l52-20" /></g></svg>;
+  return <svg viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="M32 7c8 10 8 17 0 25C24 24 24 17 32 7Z" /><path d="M57 32c-10 8-17 8-25 0 8-8 15-8 25 0Z" /><path d="M32 57c-8-10-8-17 0-25 8 8 8 15 0 25Z" /><path d="M7 32c10-8 17-8 25 0-8 8-15 8-25 0Z" /><path d="M32 25v14M25 32h14" opacity=".7" /></g></svg>;
 }
 
 export default function App() {
