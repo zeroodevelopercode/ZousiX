@@ -115,7 +115,7 @@ app.post("/api/skills/import", async (req, res) => {
       const extraMarkdown = await extraResponse.text();
       markdown = `# Core instructions\n\n${extraMarkdown}\n\n# Skill-specific instructions\n\n${markdown}`;
     }
-    if (!markdown.trim() || markdown.length > 30000) return res.status(400).json({ error: "Isi skill kosong atau melebihi batas 30 KB." });
+    if (!markdown.trim() || markdown.length > 150000) return res.status(400).json({ error: "Isi skill kosong atau melebihi batas 150 KB." });
     const heading = markdown.match(/^#\s+(.+)$/m);
     const name = heading?.[1]?.trim().slice(0, 80) || "Imported skill";
     const id = `github-${Buffer.from(resolved.skillUrl).toString("base64url").slice(0, 24)}`;
