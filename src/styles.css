@@ -105,15 +105,15 @@ button:focus-visible { outline: 2px solid #c6ad83; outline-offset: 3px; }
    =================================================================== */
 .composer-dock {
   /* easing & durasi tunggal supaya semua bagian bergerak serempak */
-  --ease: cubic-bezier(.32, .72, 0, 1);
-  --dur: .5s;
+  --ease: cubic-bezier(.3, .7, .2, 1);
+  --dur: .6s;
 
   /* tahap 0: pil + 2 tombol bulat terpisah */
   --btn0: 54px; --gap0: 11px; --side0: 24px; --tx0: 19px; --ty: 15px; --fs: 15px; --bottom: 22px;
   /* tahap 1: melebar, tombol masuk ke dalam kartu */
   --btn1: 50px; --side1: 12px; --pad1: 7px; --tx1: 64px;
   /* tahap 2: teks naik, tombol turun ke baris bawah */
-  --btn2: 44px; --side2: 12px; --pad2: 10px; --tx2: 12px; --ty2: 8px;
+  --btn2: 44px; --m2: 8px; --ty2: 10px;
   /* tinggi teks tahap 2 (diisi oleh JS) */
   --text-h: 22px;
 
@@ -143,6 +143,7 @@ button:focus-visible { outline: 2px solid #c6ad83; outline-offset: 3px; }
     border-radius var(--dur) var(--ease), background-color var(--dur) var(--ease),
     border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
+.composer-dock, .composer-dock * { -webkit-tap-highlight-color: transparent; }
 .composer-input::-webkit-scrollbar { display: none; }
 .composer-input::placeholder { color: #b6b5ad; opacity: 1; }
 
@@ -189,21 +190,24 @@ button:focus-visible { outline: 2px solid #c6ad83; outline-offset: 3px; }
 .composer-stage-1 .composer-send { right: var(--m1); bottom: var(--m1); }
 .composer-stage-1 .composer-plus, .composer-stage-1 .composer-send { width: var(--btn1); height: var(--btn1); }
 
-/* ---------- Tahap 2: teks naik, tombol turun ke baris bawah ---------- */
+/* ---------- Tahap 2: teks naik 2 baris, tombol turun ke baris bawah ----------
+   Lebar area teks SAMA dengan tahap 1 (sisi, padding, tx1 identik), jadi teks
+   hanya naik lurus ke atas tanpa ter-wrap ulang -> tidak ada lonjakan tinggi. */
 .composer-dock.composer-stage-2 {
-  left: var(--side2); right: var(--side2);
-  padding: var(--pad2) var(--pad2) calc(var(--pad2) + var(--btn2) + 6px);
+  left: var(--side1); right: var(--side1);
+  padding: var(--pad1) var(--pad1) calc(var(--m2) + var(--btn2) + 6px);
   border-radius: 24px; background: #192840;
   box-shadow: 0 10px 30px rgba(4, 12, 24, .24), inset 0 0 0 1px #40516a;
 }
 .composer-stage-2 .composer-input {
   height: calc(var(--text-h) + 2 * var(--ty2) + 2px);
-  padding: var(--ty2) var(--tx2);
+  padding: var(--ty2) var(--tx1);
   border-color: rgba(64, 81, 106, 0); border-radius: 14px;
   background: rgba(34, 51, 74, 0); box-shadow: 0 8px 24px rgba(4, 12, 24, 0);
 }
-.composer-stage-2 .composer-plus-wrap { left: var(--pad2); bottom: var(--pad2); }
-.composer-stage-2 .composer-send { right: var(--pad2); bottom: var(--pad2); }
+/* tombol + meluncur ke sisi tombol kirim */
+.composer-stage-2 .composer-plus-wrap { left: calc(100% - var(--m2) - 2 * var(--btn2) - 8px); bottom: var(--m2); }
+.composer-stage-2 .composer-send { right: var(--m2); bottom: var(--m2); }
 .composer-stage-2 .composer-plus, .composer-stage-2 .composer-send { width: var(--btn2); height: var(--btn2); }
 
 .tools-popover {
@@ -272,14 +276,14 @@ button:focus-visible { outline: 2px solid #c6ad83; outline-offset: 3px; }
   .composer-dock {
     --btn0: 50px; --gap0: 9px; --side0: 18px; --tx0: 15px; --ty: 14px; --fs: 14px; --bottom: 20px;
     --btn1: 46px; --side1: 10px; --pad1: 7px; --tx1: 58px;
-    --btn2: 44px; --side2: 10px; --pad2: 10px; --tx2: 12px;
+    --btn2: 44px; --m2: 8px;
   }
 }
 @media (max-width: 390px) {
   .composer-dock {
     --btn0: 46px; --gap0: 7px; --side0: 12px; --tx0: 13px; --ty: 12px; --fs: 13px;
     --btn1: 42px; --side1: 8px; --pad1: 6px; --tx1: 54px;
-    --btn2: 42px; --side2: 8px; --pad2: 8px; --tx2: 12px;
+    --btn2: 42px; --m2: 7px;
   }
 }
 @keyframes tools-pop { from { opacity: 0; transform: translateY(6px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }

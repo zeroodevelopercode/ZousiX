@@ -70,11 +70,12 @@ export default function App() {
     const v = (name) => Number.parseFloat(cs.getPropertyValue(name)) || 0;
     const vw = document.documentElement.clientWidth;
     const border = 2;
+    const safety = 2; // sedikit lebih sempit dari aslinya: pindah tahap lebih awal, bukan telat
 
     // lebar area teks yang sebenarnya di tiap tahap
-    const w0 = vw - 2 * v("--side0") - 2 * (v("--btn0") + v("--gap0")) - 2 * v("--tx0") - border;
-    const w1 = vw - 2 * v("--side1") - 2 * v("--pad1") - 2 * v("--tx1") - border;
-    const w2 = vw - 2 * v("--side2") - 2 * v("--pad2") - 2 * v("--tx2") - border;
+    const w0 = vw - 2 * v("--side0") - 2 * (v("--btn0") + v("--gap0")) - 2 * v("--tx0") - border - safety;
+    // tahap 1 dan 2 memakai lebar teks yang sama persis
+    const w1 = vw - 2 * v("--side1") - 2 * v("--pad1") - 2 * v("--tx1") - border - safety;
 
     const inputStyle = getComputedStyle(input);
     const oneLine = Number.parseFloat(inputStyle.lineHeight) || 22;
@@ -111,10 +112,10 @@ export default function App() {
     const overflowsWide = measure(w1) > oneLine + 1;
     const nextStage = overflowsWide ? 2 : overflowsPill ? 1 : 0;
 
-    // tinggi teks tahap 2 (maks 5 baris), dikirim ke CSS sebagai variabel
+    // tinggi teks tahap 2: minimal 2 baris (kartu langsung "siap" 2 baris), maks 5 baris
     const maxText = Math.round(oneLine * 5);
-    const rawH = measure(w2);
-    const textH = Math.min(maxText, Math.max(oneLine, rawH));
+    const rawH = measure(w1);
+    const textH = Math.min(maxText, Math.max(oneLine * 2, rawH));
     dock.style.setProperty("--text-h", `${Math.round(textH)}px`);
 
     const scrolls = rawH > maxText + 1;
