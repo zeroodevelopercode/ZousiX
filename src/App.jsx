@@ -73,7 +73,11 @@ export default function App() {
   const [menuClosing, setMenuClosing] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
-  const [activeSkills, setActiveSkills] = useState([]);
+  const [activeSkills, setActiveSkills] = useState(() => { try { return JSON.parse(localStorage.getItem("zousix.activeSkills.v1") || "[]"); } catch { return []; } });
+  const [skillCatalog, setSkillCatalog] = useState([]);
+  const [skillUrl, setSkillUrl] = useState("");
+  const [skillLoading, setSkillLoading] = useState(false);
+  const [skillError, setSkillError] = useState("");
   const [availableModels, setAvailableModels] = useState(DEFAULT_MODELS);
   const [model, setModel] = useState(() => localStorage.getItem(MODEL_STORAGE_KEY) || "claude-opus-5.5");
   const [baseUrl, setBaseUrl] = useState("https://bansos.gratis/v1");
@@ -310,6 +314,39 @@ export default function App() {
     }).catch(() => {});
   }, []);
 
+  useEffect(() => {
+    fetch(`${API_BASE}/api/skills`).then((r) => r.ok ? r.json() : null).then((data) => {
+      if (Array.isArray(data?.skills)) setSkillCatalog(data.skills);
+    }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem("zousix.activeSkills.v1", JSON.stringify(activeSkills));
+  }, [activeSkills]);
+
+  async function installSkill(event) {
+    event.preventDefault();
+    const url = skillUrl.trim();
+    if (!url || skillLoading) return;
+    setSkillLoading(true);
+    setSkillError("");
+    try {
+      const response = await fetch(`${API_BASE}/api/skills/import`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Skill gagal dipasang.");
+      setSkillCatalog((items) => [...items.filter((item) => item.id !== data.skill.id), data.skill]);
+      setSkillUrl("");
+    } catch (error) {
+      setSkillError(error.message || "Tidak dapat memasang skill.");
+    } finally {
+      setSkillLoading(false);
+    }
+  }
+
   function closeSidebar() { setMenuClosing(true); }
   async function testConnection() {
     setTestState("loading"); setTestMessage("");
@@ -375,7 +412,7 @@ export default function App() {
 
   return (
     <main className="app-shell">
-      <header className="topbar">
+      <header className={`topbar${menuOpen ? " is-sidebar-open" : ""}`}>
         <button className="icon-button menu-button" type="button" aria-label="Buka sidebar" aria-expanded={menuOpen} onClick={() => { setMenuClosing(false); setMenuOpen(true); }}><MenuIcon /></button>
         <div className={`conversation-indicator is-${indicatorMode}`} aria-live="polite">{indicatorMode === "typing" ? <ActivityDots /> : indicatorMode === "saved" ? <span className="indicator-title">{activeTitle}</span> : <span className="indicator-avatar"><SparkMark /></span>}</div>
         <button className="icon-button ghost-button" type="button" aria-label="Pembicaraan baru" title="Pembicaraan baru" onClick={startNewChat}><GhostIcon /></button>
@@ -402,15 +439,22 @@ export default function App() {
         <div className="settings-layer" onClick={() => setSkillsOpen(false)}>
           <section className="settings-panel skills-panel" onClick={(event) => event.stopPropagation()}>
             <div className="settings-header"><div><span className="settings-eyebrow">WORKSPACE</span><h2>Skills</h2></div><button className="settings-close" onClick={() => setSkillsOpen(false)} aria-label="Tutup">×</button></div>
-            <p className="skills-intro">Aktifkan kemampuan yang ingin dipakai ZousiX pada percakapan berikutnya.</p>
+            <p className="skills-intro">Pilih skill yang ingin dipakai. Skill tersimpan di server ZousiX dan diterapkan otomatis pada chat yang mengaktifkannya.</p>
             <div className="skills-list">
-              {SKILLS.map((skill) => (
+              {skillCatalog.map((skill) => (
                 <button key={skill.id} type="button" className={`skill-option${activeSkills.includes(skill.id) ? " is-active" : ""}`} aria-pressed={activeSkills.includes(skill.id)} onClick={() => setActiveSkills((items) => items.includes(skill.id) ? items.filter((item) => item !== skill.id) : [...items, skill.id])}>
                   <span className="skill-check">{activeSkills.includes(skill.id) ? <CheckIcon /> : "+"}</span>
-                  <span><strong>{skill.name}</strong><small>{skill.detail}</small></span>
+                  <span><strong>{skill.name}</strong><small>{skill.description || skill.source || "Skill lokal"}</small></span>
                 </button>
               ))}
+              {!skillCatalog.length && <p className="sidebar-empty">Memuat daftar skill...</p>}
             </div>
+            <form className="skill-import" onSubmit={installSkill}>
+              <label htmlFor="skill-url">Pasang skill dari URL GitHub</label>
+              <input id="skill-url" type="url" value={skillUrl} onChange={(event) => setSkillUrl(event.target.value)} placeholder="https://github.com/user/repo/tree/main/skills/nama-skill" />
+              <button type="submit" disabled={!skillUrl.trim() || skillLoading}>{skillLoading ? "Memasang..." : "Pasang skill"}</button>
+              {skillError && <p className="skill-error">{skillError}</p>}
+            </form>
           </section>
         </div>
       )}
