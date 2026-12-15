@@ -576,7 +576,7 @@ export default function App() {
                     onClick={() => { setModel(item.key); localStorage.setItem(MODEL_STORAGE_KEY, item.key); setModelOpen(false); }}>
                     <span>{item.name}</span>{item.key === model && <CheckIcon />}
                   </button>)}
-                  {!providerModels.length && <div className="model-provider-empty">API key belum dikonfigurasi</div>}
+                  {!providerModels.length && <div className="model-provider-empty">{providerId === "opencode" ? "Model gratis hanya tersedia di aplikasi OpenCode" : providerId === "openrouter" ? "Tidak ada model gratis yang tersedia" : "Tidak ada model tersedia"}</div>}
                 </div>;
               })}
               <div className="model-context-note">Riwayat percakapan ikut dikirim saat model diganti.</div>
