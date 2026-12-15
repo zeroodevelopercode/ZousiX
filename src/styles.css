@@ -101,16 +101,20 @@ button:focus-visible { outline: 2px solid #c6ad83; outline-offset: 3px; }
   position: fixed; z-index: 8; right: 24px; bottom: max(22px, env(safe-area-inset-bottom));
   left: 24px; display: grid; grid-template-columns: 54px minmax(0, 1fr) 54px;
   grid-template-rows: 54px; align-items: center; gap: 11px; margin: 0;
-  transition: grid-template-columns .34s cubic-bezier(.2,.8,.2,1), grid-template-rows .34s cubic-bezier(.2,.8,.2,1) .08s,
-    gap .3s ease, padding .3s ease, background .3s ease, border-color .3s ease,
-    box-shadow .3s ease, border-radius .3s ease;
+  padding: 0; border: 1px solid transparent; border-radius: 28px;
+  transition: left .72s cubic-bezier(.22,1,.36,1), right .72s cubic-bezier(.22,1,.36,1),
+    grid-template-columns .72s cubic-bezier(.22,1,.36,1), grid-template-rows .68s cubic-bezier(.22,1,.36,1) .12s,
+    gap .62s cubic-bezier(.22,1,.36,1), padding .62s cubic-bezier(.22,1,.36,1),
+    background .55s ease, border-color .55s ease, box-shadow .62s ease, border-radius .62s ease;
 }
-.composer-plus-wrap { position: relative; grid-column: 1; grid-row: 1; justify-self: start; }
+.composer-plus-wrap { position: relative; grid-column: 1; grid-row: 1; justify-self: start; transition: transform .68s cubic-bezier(.22,1,.36,1); }
 .composer-input {
   display: block; grid-column: 2; grid-row: 1; width: 100%; min-width: 0; height: 54px; min-height: 54px; max-height: 120px;
   overflow-y: hidden; scrollbar-width: none; resize: none; padding: 16px 19px; border: 1px solid #40516a; border-radius: 999px;
   outline: none; color: #f3eee4; background: #192840; box-shadow: 0 8px 24px rgba(4,12,24,.16);
-  font: inherit; font-size: 15px; line-height: 1.5; transition: height .58s cubic-bezier(.22,1,.36,1), padding .62s cubic-bezier(.22,1,.36,1), border-radius .62s ease, background .55s ease, width .68s cubic-bezier(.22,1,.36,1);
+  font: inherit; font-size: 15px; line-height: 1.5;
+  transition: width .72s cubic-bezier(.22,1,.36,1), height .62s cubic-bezier(.22,1,.36,1),
+    padding .62s cubic-bezier(.22,1,.36,1), border-radius .62s ease, background .55s ease;
 }
 .composer-input::-webkit-scrollbar { display: none; }
 .composer-input:focus, .composer-input:focus-visible { outline: none; border-color: #40516a; box-shadow: none; }
@@ -118,32 +122,55 @@ button:focus-visible { outline: 2px solid #c6ad83; outline-offset: 3px; }
 .composer-plus {
   display: grid; width: 54px; height: 54px; flex: 0 0 54px; place-items: center;
   border: 1px solid #40516a; border-radius: 50%; color: #e9dfcc; background: #22334a;
-  cursor: pointer; transition: transform .58s cubic-bezier(.22,1,.36,1), background .35s ease;
+  cursor: pointer; transition: width .62s cubic-bezier(.22,1,.36,1), height .62s cubic-bezier(.22,1,.36,1),
+    transform .5s cubic-bezier(.22,1,.36,1), background .35s ease;
 }
 .composer-plus svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .composer-plus:active { transform: scale(.93); }
 .composer-send {
   display: grid; grid-column: 3; grid-row: 1; width: 54px; height: 54px; place-items: center;
   border: 0; border-radius: 50%; color: #17243a; background: #e9dfcc; cursor: pointer;
-  transition: transform .48s cubic-bezier(.22,1,.36,1), opacity .35s ease, background .35s ease;
+  transition: width .62s cubic-bezier(.22,1,.36,1), height .62s cubic-bezier(.22,1,.36,1),
+    transform .5s cubic-bezier(.22,1,.36,1), opacity .35s ease, background .35s ease;
 }
 .composer-send svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .composer-send:active:not(:disabled) { transform: scale(.93); }
 .composer-send:disabled { opacity: .42; cursor: default; }
-.composer-dock.is-expanded {
-  grid-template-columns: minmax(0, 1fr) 44px 44px; grid-template-rows: minmax(40px, auto) 44px;
-  gap: 8px; padding: 10px; border: 1px solid #40516a; border-radius: 24px;
-  background: #192840; box-shadow: 0 10px 30px rgba(4,12,24,.24);
+
+/* Stage 1: widen the composer first, keeping all controls on the same baseline. */
+.composer-dock.composer-stage-1 {
+  left: 12px; right: 12px; grid-template-columns: 50px minmax(0,1fr) 50px;
+  grid-template-rows: 54px; gap: 10px; padding: 7px;
+  border-color: #40516a; border-radius: 25px; background: #192840;
+  box-shadow: 0 10px 30px rgba(4,12,24,.22);
 }
-.composer-dock.is-expanded .composer-input {
-  grid-column: 1 / -1; grid-row: 1; min-height: 40px; padding: 7px 5px 3px;
-  border: 0; border-radius: 12px; background: transparent; box-shadow: none; align-self: start;
+.composer-dock.composer-stage-1 .composer-input {
+  grid-column: 2; grid-row: 1; height: 54px; min-height: 54px;
+  padding: 14px 17px; border-radius: 18px; background: #22334a;
 }
-.composer-dock.is-expanded .composer-plus-wrap { grid-column: 2; grid-row: 2; justify-self: end; animation: plus-dock-in .68s cubic-bezier(.22,1,.36,1) both; }
-.composer-dock.is-expanded .composer-plus,
-.composer-dock.is-expanded .composer-send { width: 44px; height: 44px; }
-.composer-dock.is-expanded .composer-send { grid-column: 3; grid-row: 2; animation: send-dock-in .62s cubic-bezier(.22,1,.36,1) both; }
-.composer-dock.is-expanded .tools-popover { bottom: 54px; }
+.composer-dock.composer-stage-1 .composer-plus-wrap { grid-column: 1; grid-row: 1; }
+.composer-dock.composer-stage-1 .composer-send { grid-column: 3; grid-row: 1; }
+.composer-dock.composer-stage-1 .composer-plus,
+.composer-dock.composer-stage-1 .composer-send { width: 50px; height: 50px; }
+
+/* Stage 2: after the widened input fills, lift text and dock controls below. */
+.composer-dock.composer-stage-2 {
+  left: 12px; right: 12px; grid-template-columns: minmax(0,1fr) 44px 44px;
+  grid-template-rows: minmax(44px,auto) 44px; gap: 8px; padding: 10px;
+  border: 1px solid #40516a; border-radius: 24px; background: #192840;
+  box-shadow: 0 10px 30px rgba(4,12,24,.24);
+}
+.composer-dock.composer-stage-2 .composer-input {
+  grid-column: 1 / -1; grid-row: 1; min-height: 44px; max-height: 120px;
+  padding: 8px 5px 4px; border: 0; border-radius: 12px;
+  background: transparent; box-shadow: none; align-self: start;
+}
+.composer-dock.composer-stage-2 .composer-plus-wrap { grid-column: 2; grid-row: 2; justify-self: end; }
+.composer-dock.composer-stage-2 .composer-plus,
+.composer-dock.composer-stage-2 .composer-send { width: 44px; height: 44px; }
+.composer-dock.composer-stage-2 .composer-send { grid-column: 3; grid-row: 2; }
+.composer-dock.composer-stage-2 .tools-popover { bottom: 54px; }
+.tools-popover { bottom: 54px; }
 .tools-popover {
   position: absolute; z-index: 10; bottom: 66px; left: 0; padding: 13px 15px;
   border: 1px solid #34445a; border-radius: 15px; color: #d5d5d5; background: #1b2a40;
