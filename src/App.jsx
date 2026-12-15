@@ -1,9 +1,9 @@
 import { useState } from "react";
 
 const starterPrompts = [
-  { icon: "✳", title: "Explore an idea", detail: "Turn a rough thought into a clear plan." },
-  { icon: "⌘", title: "Write some code", detail: "Build, explain, or debug something." },
-  { icon: "↗", title: "Learn something", detail: "Break a difficult topic into simple steps." },
+  { icon: "✳", title: "Brainstorm ideas", detail: "Explore possibilities and make a plan." },
+  { icon: "⌘", title: "Write or refine", detail: "Shape a draft, message, or piece of code." },
+  { icon: "↗", title: "Understand a topic", detail: "Make complex ideas easier to follow." },
 ];
 
 const navItems = [
@@ -63,8 +63,8 @@ export default function App() {
                 <div className="welcome">
                   <div className="welcome-symbol"><span>✳</span></div>
                   <p className="eyebrow">YOUR AI WORKSPACE</p>
-                  <h1>What are we<br /><span>thinking about?</span></h1>
-                  <p className="welcome-copy">A little room for big ideas, curious questions, and things worth building.</p>
+                  <h1>How can I help<br /><span>you today?</span></h1>
+                  <p className="welcome-copy">Ask a question, work through an idea, or start something new.</p>
                   <div className="starter-grid">
                     {starterPrompts.map((item, index) => (
                       <button className="starter-card glass-panel" key={item.title} style={{ "--card-order": index }} onClick={() => setPrompt(item.title + ": ")}>
