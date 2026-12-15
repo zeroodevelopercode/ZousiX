@@ -47,6 +47,8 @@ export default function App() {
   const [testState, setTestState] = useState("idle");
   const [testMessage, setTestMessage] = useState("");
   const [sending, setSending] = useState(false);
+  const [fileViewer, setFileViewer] = useState(null);
+  const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const conversationRef = useRef(null);
   const wasAtBottomRef = useRef(true);
   const dockRef = useRef(null);
@@ -69,7 +71,7 @@ export default function App() {
   const composerOpen = focused || prompt.length > 0 || toolsOpen || modelOpen;
   const activeConversation = conversations.find((chat) => chat.id === activeConversationId);
   const activeTitle = activeConversation?.title || makeChatTitle(messages.find((item) => item.role === "user")?.content);
-  const isDraftingConversation = !activeConversationId && Boolean(prompt.trim());
+  const indicatorMode = prompt.trim() ? "typing" : sending ? "thinking" : activeConversationId && messages.some((item) => item.role === "assistant") ? "saved" : "idle";
 
   // Menutup menu saat tap di luar composer atau menekan Escape.
   useEffect(() => {
@@ -202,18 +204,46 @@ export default function App() {
     const content = prompt.trim();
     if (!content || sending) return;
     if (!activeConversationId) setActiveConversationId(makeChatId());
-    setMessages((items) => [...items, { role: "user", content }]);
+    setMessages((items) => [...items, { role: "user", content }, { role: "assistant", content: "" }]);
     setPrompt(""); setToolsOpen(false); setModelOpen(false); setSending(true);
     try {
       const response = await fetch(`${API_BASE}/api/chat`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: content, model, baseUrl })
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Permintaan AI gagal.");
-      setMessages((items) => [...items, { role: "assistant", content: data.reply }]);
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || "Permintaan AI gagal.");
+      }
+      if (!response.body) throw new Error("Browser tidak mendukung streaming respons.");
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let fullReply = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith("data:")) continue;
+          const payload = trimmed.slice(5).trim();
+          if (!payload || payload === "[DONE]") continue;
+          try {
+            const packet = JSON.parse(payload);
+            const delta = packet.choices?.[0]?.delta?.content;
+            if (typeof delta === "string" && delta) {
+              fullReply += delta;
+              setMessages((items) => items.map((item, index) => index === items.length - 1 && item.role === "assistant" ? { ...item, content: fullReply } : item));
+            }
+          } catch { /* abaikan potongan SSE yang belum lengkap */ }
+        }
+      }
+      if (!fullReply) throw new Error("Provider tidak mengirim isi jawaban.");
     } catch (error) {
-      setMessages((items) => [...items, { role: "assistant", content: `Gagal menghubungi AI: ${error.message}` }]);
+      setMessages((items) => items.map((item, index) => index === items.length - 1 && item.role === "assistant" ? { ...item, content: `Gagal menghubungi AI: ${error.message}` } : item));
     } finally { setSending(false); }
   }
 
@@ -221,7 +251,7 @@ export default function App() {
     <main className="app-shell">
       <header className="topbar">
         <button className="icon-button menu-button" type="button" aria-label="Buka sidebar" aria-expanded={menuOpen} onClick={() => { setMenuClosing(false); setMenuOpen(true); }}><MenuIcon /></button>
-        <div className={"conversation-indicator" + (isDraftingConversation ? " is-drafting" : "") + (activeConversationId && messages.length ? " is-saved" : "")} aria-live="polite">{isDraftingConversation ? <span className="indicator-avatar"><UserIcon /></span> : activeConversationId && messages.length ? <span className="indicator-title">{activeTitle}</span> : null}</div>
+        <div className={`conversation-indicator is-${indicatorMode}`} aria-live="polite">{indicatorMode === "typing" ? <ActivityDots /> : indicatorMode === "saved" ? <span className="indicator-title">{activeTitle}</span> : <span className="indicator-avatar"><UserIcon /></span>}</div>
         <button className="icon-button ghost-button" type="button" aria-label="ZousiX assistant"><GhostIcon /></button>
       </header>
 
@@ -258,9 +288,20 @@ export default function App() {
         </div>
       )}
 
+
+      {fileViewer && (
+        <div className="file-viewer-backdrop" onClick={() => { setFileViewer(null); setFileMenuOpen(false); }}>
+          <section className="file-viewer-sheet" onClick={(event) => event.stopPropagation()}>
+            <div className="file-viewer-toolbar"><span className="file-viewer-handle" /><button className="file-viewer-more" type="button" aria-label="Menu file" onClick={() => setFileMenuOpen((open) => !open)}>•••</button><button className="file-viewer-close" type="button" aria-label="Tutup file" onClick={() => { setFileViewer(null); setFileMenuOpen(false); }}>×</button></div>
+            {fileMenuOpen && <div className="file-viewer-menu"><button type="button" onClick={() => { navigator.clipboard?.writeText(fileViewer.code); setFileMenuOpen(false); }}>Salin kode</button><button type="button" onClick={() => { const blob = new Blob([fileViewer.code], { type: "text/plain;charset=utf-8" }); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = fileViewer.filename; link.click(); URL.revokeObjectURL(url); setFileMenuOpen(false); }}>Download kode</button></div>}
+            <div className="file-viewer-heading"><strong>{fileViewer.filename}</strong><span>{fileViewer.language.toUpperCase()}</span></div>
+            <pre className="file-viewer-code"><code>{fileViewer.code}</code></pre>
+          </section>
+        </div>
+      )}
       <section ref={conversationRef} onScroll={(event) => { const el = event.currentTarget; wasAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64; }} className={`conversation ${messages.length ? "has-messages" : "is-empty"}`}>
         {messages.length === 0 ? <div className="welcome"><div className="welcome-symbol"><SparkMark /></div><h1>Selamat datang, Z Ell</h1></div> :
-          <div className="message-list">{messages.map((message, index) => <article className={message.role === "user" ? "user-message" : "assistant-message"} key={index}>{message.content}</article>)}{sending && <p className="connection-note">ZousiX sedang berpikir...</p>}</div>}
+          <div className="message-list">{messages.map((message, index) => <article className={message.role === "user" ? "user-message" : "assistant-message"} key={index}>{message.role === "assistant" ? <MessageContent content={message.content} onOpenFile={(file) => { setFileViewer(file); setFileMenuOpen(false); }} /> : message.content}</article>)}{sending && <p className="connection-note">ZousiX sedang berpikir...</p>}</div>}
       </section>
 
       <form
