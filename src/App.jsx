@@ -8,6 +8,11 @@ const MODELS = [
 
 function MenuIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h11M4 17h16" /></svg>; }
 function GhostIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V10a7 7 0 0 1 14 0v9l-3-2-4 2-4-2-3 2Z" /><path d="M9 10h.01M15 10h.01" /></svg>; }
+function UserIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.3" /><path d="M5.5 20a6.5 6.5 0 0 1 13 0" /></svg>; }
+const CHAT_STORAGE_KEY = "zousix.conversations.v1";
+const ACTIVE_CHAT_KEY = "zousix.activeConversation.v1";
+function makeChatId() { return globalThis.crypto?.randomUUID?.() || ("chat-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8)); }
+function makeChatTitle(value) { const title = String(value || "").trim().replace(/\s+/g, " "); return title.length > 48 ? title.slice(0, 47).trimEnd() + "…" : title; }
 function PlusIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>; }
 function ChevronIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>; }
 function CheckIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>; }
@@ -28,7 +33,9 @@ export default function App() {
   const [focused, setFocused] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
   const [viewportW, setViewportW] = useState(() => document.documentElement.clientWidth);
-  const [messages, setMessages] = useState([]);
+  const [conversations, setConversations] = useState(() => { try { const saved = JSON.parse(localStorage.getItem(CHAT_STORAGE_KEY) || "[]"); return Array.isArray(saved) ? saved : []; } catch { return []; } });
+  const [activeConversationId, setActiveConversationId] = useState(() => localStorage.getItem(ACTIVE_CHAT_KEY) || "");
+  const [messages, setMessages] = useState(() => { try { const saved = JSON.parse(localStorage.getItem(CHAT_STORAGE_KEY) || "[]"); const activeId = localStorage.getItem(ACTIVE_CHAT_KEY); return Array.isArray(saved) ? (saved.find((chat) => chat.id === activeId)?.messages || []) : []; } catch { return []; } });
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuClosing, setMenuClosing] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -60,6 +67,9 @@ export default function App() {
   // Kartu terbuka saat input fokus, ada teks, atau salah satu menu (+ / model) terbuka.
   // Tertutup = kembali jadi pil kecil.
   const composerOpen = focused || prompt.length > 0 || toolsOpen || modelOpen;
+  const activeConversation = conversations.find((chat) => chat.id === activeConversationId);
+  const activeTitle = activeConversation?.title || makeChatTitle(messages.find((item) => item.role === "user")?.content);
+  const isDraftingConversation = !activeConversationId && Boolean(prompt.trim());
 
   // Menutup menu saat tap di luar composer atau menekan Escape.
   useEffect(() => {
@@ -135,6 +145,29 @@ export default function App() {
   }, [prompt, viewportW]);
 
   useEffect(() => {
+    if (activeConversationId && messages.length) {
+      const firstUserMessage = messages.find((item) => item.role === "user")?.content || "Percakapan baru";
+      const title = makeChatTitle(firstUserMessage);
+      setConversations((items) => {
+        const existing = items.find((chat) => chat.id === activeConversationId);
+        const nextChat = { id: activeConversationId, title: existing?.title || title, messages, updatedAt: Date.now() };
+        return [nextChat, ...items.filter((chat) => chat.id !== activeConversationId)];
+      });
+    }
+  }, [messages, activeConversationId]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(conversations));
+      if (activeConversationId) localStorage.setItem(ACTIVE_CHAT_KEY, activeConversationId);
+      else localStorage.removeItem(ACTIVE_CHAT_KEY);
+    } catch (error) { console.warn("Tidak dapat menyimpan percakapan lokal:", error); }
+  }, [conversations, activeConversationId]);
+
+  function startNewChat() { setActiveConversationId(""); setMessages([]); setPrompt(""); setToolsOpen(false); setModelOpen(false); setFocused(false); }
+  function openConversation(chat) { setActiveConversationId(chat.id); setMessages(Array.isArray(chat.messages) ? chat.messages : []); setPrompt(""); setToolsOpen(false); setModelOpen(false); setMenuClosing(true); }
+
+  useEffect(() => {
     const container = conversationRef.current;
     if (!container || !wasAtBottomRef.current) return;
     requestAnimationFrame(() => {
@@ -168,6 +201,7 @@ export default function App() {
     event.preventDefault();
     const content = prompt.trim();
     if (!content || sending) return;
+    if (!activeConversationId) setActiveConversationId(makeChatId());
     setMessages((items) => [...items, { role: "user", content }]);
     setPrompt(""); setToolsOpen(false); setModelOpen(false); setSending(true);
     try {
@@ -187,6 +221,7 @@ export default function App() {
     <main className="app-shell">
       <header className="topbar">
         <button className="icon-button menu-button" type="button" aria-label="Buka sidebar" aria-expanded={menuOpen} onClick={() => { setMenuClosing(false); setMenuOpen(true); }}><MenuIcon /></button>
+        <div className={"conversation-indicator" + (isDraftingConversation ? " is-drafting" : "") + (activeConversationId && messages.length ? " is-saved" : "")} aria-live="polite">{isDraftingConversation ? <span className="indicator-avatar"><UserIcon /></span> : activeConversationId && messages.length ? <span className="indicator-title">{activeTitle}</span> : null}</div>
         <button className="icon-button ghost-button" type="button" aria-label="ZousiX assistant"><GhostIcon /></button>
       </header>
 
@@ -197,10 +232,11 @@ export default function App() {
           }}>
             <div className="sidebar-brand">ZousiX</div>
             <nav className="sidebar-sections" aria-label="Navigasi utama">
-              <button className="sidebar-item" style={{ "--item-index": 0 }} type="button" onClick={closeSidebar}><SidebarIcon type="chat" /><span>Chat</span></button>
+              <button className="sidebar-item" style={{ "--item-index": 0 }} type="button" onClick={() => { startNewChat(); closeSidebar(); }}><SidebarIcon type="chat" /><span>Chat baru</span></button>
               <button className="sidebar-item" style={{ "--item-index": 1 }} type="button" onClick={closeSidebar}><SidebarIcon type="code" /><span>Code</span></button>
               <button className="sidebar-item" style={{ "--item-index": 2 }} type="button" onClick={() => { closeSidebar(); setSettingsOpen(true); }}><SidebarIcon type="settings" /><span>AI Configuration</span></button>
             </nav>
+            <div className="sidebar-conversations"><div className="sidebar-conversations-heading">Percakapan</div>{conversations.length ? conversations.map((chat) => <button key={chat.id} type="button" className={"sidebar-conversation" + (chat.id === activeConversationId ? " is-active" : "")} onClick={() => openConversation(chat)}><span>{chat.title || "Percakapan baru"}</span></button>) : <p className="sidebar-empty">Belum ada percakapan</p>}</div>
             <button className="sidebar-profile" type="button" aria-label="Profil pengguna" onClick={closeSidebar}><span className="profile-avatar">E</span></button>
           </aside>
         </div>
