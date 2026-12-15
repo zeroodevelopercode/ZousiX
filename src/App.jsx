@@ -23,8 +23,9 @@ function MessageContent({ content, onOpenFile }) {
     if (match.index > cursor) parts.push({ type: "text", value: content.slice(cursor, match.index) });
     const info = match[1].trim();
     const code = match[2].replace(/\n$/, "");
-    const filenameMatch = info.match(/(?:filename|file)\\s*=\\s*["']?([^"'\s]+)/i) || info.match(/\b([\w.-]+\\.(?:html?|css|js|jsx|ts|tsx|json|py|md|svg))\\b/i);
-    const filename = filenameMatch?.[1] || "";
+    const byAttribute = info.match(new RegExp("(?:filename|file)\\s*=\\s*[\"']?([^\"'\\s]+)", "i"));
+    const byExtension = info.match(new RegExp("\\b([\\w.-]+\\.(?:html?|css|js|jsx|ts|tsx|json|py|md|svg))\\b", "i"));
+    const filename = (byAttribute || byExtension)?.[1] || "";
     if (filename) parts.push({ type: "file", filename, code, language: info.split(/\s+/)[0] || "text" });
     else parts.push({ type: "code", code, language: info.split(/\s+/)[0] || "text" });
     cursor = pattern.lastIndex;
