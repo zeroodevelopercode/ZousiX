@@ -39,7 +39,7 @@ export default function App() {
     input.style.height = "auto";
     const nextHeight = Math.min(input.scrollHeight, 120);
     input.style.height = `${nextHeight}px`;
-    setComposerExpanded(nextHeight > 58);
+    setComposerExpanded((expanded) => expanded ? nextHeight > 48 : nextHeight > 58);
   }, [prompt]);
 
   useEffect(() => {
