@@ -1,9 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
-const MODELS = [
+const DEFAULT_MODELS = [
   "claude-fable-5.2", "claude-opus-5.5", "gpt-6.2-astra", "gpt-6.2-sol",
   "gemini-4-carbon", "deepseek-v4.1-flash-1017", "qwen4-max", "glm-5.4", "kimi-k3.1-pro", "minimax-m4"
+];
+const MODEL_STORAGE_KEY = "zousix.selectedModel.v1";
+const SKILLS = [
+  { id: "coding", name: "Coding", detail: "Membuat dan menyusun kode yang rapi." },
+  { id: "debugging", name: "Debugging", detail: "Menelusuri penyebab error dan memperbaikinya." },
+  { id: "writing", name: "Writing", detail: "Menyusun tulisan yang jelas dan terstruktur." },
+  { id: "analysis", name: "Analysis", detail: "Menganalisis masalah secara bertahap." }
 ];
 
 function MenuIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h11M4 17h16" /></svg>; }
@@ -32,13 +39,14 @@ function MessageContent({ content, onOpenFile }) {
   }
   if (cursor < content.length) parts.push({ type: "text", value: content.slice(cursor) });
   return <div className="message-content">{parts.map((part, index) => {
-    if (part.type === "file") return <button className="generated-file-card" key={index} type="button" onClick={() => onOpenFile({ filename: part.filename, code: part.code, language: part.language })}><span className="generated-file-icon">{"</>"}</span><span className="generated-file-meta"><strong>{part.filename}</strong><small>{part.language.toUpperCase()} · Buka file</small></span><span className="generated-file-arrow">↗</span></button>;
+    if (part.type === "file") return <button className="generated-file-card" key={index} type="button" onClick={() => onOpenFile({ filename: part.filename, code: part.code, language: part.language })}><span className="generated-file-icon">{"</>"}</span><span className="generated-file-meta"><strong>{part.filename}</strong><small>{part.language.toUpperCase()} · Buka file</small></span><span className="generated-file-arrow"><RightArrowIcon /></span></button>;
     if (part.type === "code") return <pre className="message-code" key={index}><code>{part.code}</code></pre>;
     return <span className="message-prose" key={index}>{part.value}</span>;
   })}</div>;
 }
 function PlusIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>; }
 function ChevronIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>; }
+function RightArrowIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6" /></svg>; }
 function CheckIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>; }
 function prettyModel(id) {
   const upper = new Set(["gpt", "glm"]);
@@ -63,8 +71,10 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuClosing, setMenuClosing] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [model, setModel] = useState("claude-opus-5.5");
+  const [skillsOpen, setSkillsOpen] = useState(false);
+  const [activeSkills, setActiveSkills] = useState([]);
+  const [availableModels, setAvailableModels] = useState(DEFAULT_MODELS);
+  const [model, setModel] = useState(() => localStorage.getItem(MODEL_STORAGE_KEY) || "claude-opus-5.5");
   const [baseUrl, setBaseUrl] = useState("https://bansos.gratis/v1");
   const [apiKey, setApiKey] = useState("");
   const [showKey, setShowKey] = useState(false);
@@ -73,6 +83,8 @@ export default function App() {
   const [sending, setSending] = useState(false);
   const [fileViewer, setFileViewer] = useState(null);
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
+  const [fileSheetHeight, setFileSheetHeight] = useState(88);
+  const fileDragRef = useRef(null);
   const conversationRef = useRef(null);
   const wasAtBottomRef = useRef(true);
   const dockRef = useRef(null);
@@ -210,6 +222,48 @@ export default function App() {
   }, [conversations, activeConversationId]);
 
   function startNewChat() { setActiveConversationId(""); setMessages([]); setPrompt(""); setToolsOpen(false); setModelOpen(false); setFocused(false); }
+  function handleFileDragStart(event) {
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    fileDragRef.current = { y: event.clientY, height: fileSheetHeight, delta: 0 };
+  }
+  function handleFileDragMove(event) {
+    if (!fileDragRef.current) return;
+    const delta = fileDragRef.current.y - event.clientY;
+    fileDragRef.current.delta = delta;
+    setFileSheetHeight(Math.max(45, Math.min(96, fileDragRef.current.height + delta / Math.max(1, window.innerHeight) * 100)));
+  }
+  function handleFileDragEnd() {
+    if (!fileDragRef.current) return;
+    const { delta } = fileDragRef.current;
+    fileDragRef.current = null;
+    if (delta < -120) {
+      setFileViewer(null);
+      setFileMenuOpen(false);
+      setFileSheetHeight(88);
+      return;
+    }
+    const stops = [60, 88, 96];
+    setFileSheetHeight(stops.reduce((best, value) => Math.abs(value - fileSheetHeight) < Math.abs(best - fileSheetHeight) ? value : best, stops[0]));
+  }
+  async function copyFileCode() {
+    const value = fileViewer?.code || "";
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard API tidak tersedia");
+      await navigator.clipboard.writeText(value);
+    } catch {
+      const temporary = document.createElement("textarea");
+      temporary.value = value;
+      temporary.setAttribute("readonly", "");
+      Object.assign(temporary.style, { position: "fixed", opacity: "0", left: "-9999px", top: "0" });
+      document.body.appendChild(temporary);
+      temporary.select();
+      const copied = document.execCommand("copy");
+      temporary.remove();
+      if (!copied) throw new Error("Gagal menyalin kode");
+    }
+    setFileMenuOpen(false);
+  }
   function openConversation(chat) { setActiveConversationId(chat.id); setMessages(Array.isArray(chat.messages) ? chat.messages : []); setPrompt(""); setToolsOpen(false); setModelOpen(false); setMenuClosing(true); }
 
   useEffect(() => {
@@ -222,10 +276,20 @@ export default function App() {
 
   useEffect(() => {
     fetch(`${API_BASE}/api/config`).then((r) => r.ok ? r.json() : null).then((data) => {
-      if (data?.model && MODELS.includes(data.model)) setModel(data.model);
+      const serverModels = Array.isArray(data?.models) && data.models.length ? data.models : DEFAULT_MODELS;
+      setAvailableModels(serverModels);
+      setModel((current) => {
+        const saved = localStorage.getItem(MODEL_STORAGE_KEY);
+        const next = saved && serverModels.includes(saved) ? saved : (serverModels.includes(current) ? current : data?.model || serverModels[0]);
+        return next;
+      });
       if (data?.baseUrl) setBaseUrl(data.baseUrl);
     }).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (availableModels.includes(model)) localStorage.setItem(MODEL_STORAGE_KEY, model);
+  }, [model, availableModels]);
 
   function closeSidebar() { setMenuClosing(true); }
   async function testConnection() {
@@ -252,7 +316,7 @@ export default function App() {
     try {
       const response = await fetch(`${API_BASE}/api/chat`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: content, model, baseUrl })
+        body: JSON.stringify({ message: content, model, baseUrl, skills: activeSkills })
       });
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
@@ -295,7 +359,7 @@ export default function App() {
       <header className="topbar">
         <button className="icon-button menu-button" type="button" aria-label="Buka sidebar" aria-expanded={menuOpen} onClick={() => { setMenuClosing(false); setMenuOpen(true); }}><MenuIcon /></button>
         <div className={`conversation-indicator is-${indicatorMode}`} aria-live="polite">{indicatorMode === "typing" ? <ActivityDots /> : indicatorMode === "saved" ? <span className="indicator-title">{activeTitle}</span> : <span className="indicator-avatar"><UserIcon /></span>}</div>
-        <button className="icon-button ghost-button" type="button" aria-label="ZousiX assistant"><GhostIcon /></button>
+        <button className="icon-button ghost-button" type="button" aria-label="Pembicaraan baru" title="Pembicaraan baru" onClick={startNewChat}><GhostIcon /></button>
       </header>
 
       {menuOpen && (
@@ -307,7 +371,7 @@ export default function App() {
             <nav className="sidebar-sections" aria-label="Navigasi utama">
               <button className="sidebar-item" style={{ "--item-index": 0 }} type="button" onClick={() => { startNewChat(); closeSidebar(); }}><SidebarIcon type="chat" /><span>Chat baru</span></button>
               <button className="sidebar-item" style={{ "--item-index": 1 }} type="button" onClick={closeSidebar}><SidebarIcon type="code" /><span>Code</span></button>
-              <button className="sidebar-item" style={{ "--item-index": 2 }} type="button" onClick={() => { closeSidebar(); setSettingsOpen(true); }}><SidebarIcon type="settings" /><span>AI Configuration</span></button>
+              <button className="sidebar-item" style={{ "--item-index": 2 }} type="button" onClick={() => { closeSidebar(); setSkillsOpen(true); }}><SidebarIcon type="settings" /><span>Skills</span></button>
             </nav>
             <div className="sidebar-conversations"><div className="sidebar-conversations-heading">Percakapan</div>{conversations.length ? conversations.map((chat) => <button key={chat.id} type="button" className={"sidebar-conversation" + (chat.id === activeConversationId ? " is-active" : "")} onClick={() => openConversation(chat)}><span>{chat.title || "Percakapan baru"}</span></button>) : <p className="sidebar-empty">Belum ada percakapan</p>}</div>
             <button className="sidebar-profile" type="button" aria-label="Profil pengguna" onClick={closeSidebar}><span className="profile-avatar">E</span></button>
@@ -315,18 +379,19 @@ export default function App() {
         </div>
       )}
 
-      {settingsOpen && (
-        <div className="settings-layer" onClick={() => setSettingsOpen(false)}>
-          <section className="settings-panel" onClick={(event) => event.stopPropagation()}>
-            <div className="settings-header"><div><span className="settings-eyebrow">PREFERENCES</span><h2>AI Configuration</h2></div><button className="settings-close" onClick={() => setSettingsOpen(false)} aria-label="Tutup">×</button></div>
-            <div className="settings-field"><label>Provider</label><div className="settings-static">BANSOS.GRATIS <span>OpenAI-compatible</span></div></div>
-            <div className="settings-field"><label>Base URL</label><input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://bansos.gratis/v1" /></div>
-            <div className="settings-field"><label>API Key <span className="field-hint">Disimpan hanya di sesi ini saat tes</span></label><div className="key-input"><input type={showKey ? "text" : "password"} value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="Masukkan API key" autoComplete="off" /><button type="button" onClick={() => setShowKey((v) => !v)}>{showKey ? "Sembunyikan" : "Lihat"}</button></div></div>
-            <div className="settings-field"><label>Default model</label><select value={model} onChange={(e) => setModel(e.target.value)}>{MODELS.map((item) => <option key={item} value={item}>{item}</option>)}</select></div>
-            <div className="settings-info"><span>20 RPM</span><span>10 model tersedia</span></div>
-            <button className="test-connection" type="button" onClick={testConnection} disabled={testState === "loading"}>{testState === "loading" ? "Menguji koneksi..." : "Test Connection"}</button>
-            {testMessage && <p className={`test-result ${testState}`}>{testMessage}</p>}
-            <p className="settings-footnote">API key tidak disimpan di browser. Untuk chat normal, simpan key sebagai secret di backend.</p>
+      {skillsOpen && (
+        <div className="settings-layer" onClick={() => setSkillsOpen(false)}>
+          <section className="settings-panel skills-panel" onClick={(event) => event.stopPropagation()}>
+            <div className="settings-header"><div><span className="settings-eyebrow">WORKSPACE</span><h2>Skills</h2></div><button className="settings-close" onClick={() => setSkillsOpen(false)} aria-label="Tutup">×</button></div>
+            <p className="skills-intro">Aktifkan kemampuan yang ingin dipakai ZousiX pada percakapan berikutnya.</p>
+            <div className="skills-list">
+              {SKILLS.map((skill) => (
+                <button key={skill.id} type="button" className={`skill-option${activeSkills.includes(skill.id) ? " is-active" : ""}`} aria-pressed={activeSkills.includes(skill.id)} onClick={() => setActiveSkills((items) => items.includes(skill.id) ? items.filter((item) => item !== skill.id) : [...items, skill.id])}>
+                  <span className="skill-check">{activeSkills.includes(skill.id) ? <CheckIcon /> : "+"}</span>
+                  <span><strong>{skill.name}</strong><small>{skill.detail}</small></span>
+                </button>
+              ))}
+            </div>
           </section>
         </div>
       )}
@@ -334,9 +399,9 @@ export default function App() {
 
       {fileViewer && (
         <div className="file-viewer-backdrop" onClick={() => { setFileViewer(null); setFileMenuOpen(false); }}>
-          <section className="file-viewer-sheet" onClick={(event) => event.stopPropagation()}>
-            <div className="file-viewer-toolbar"><span className="file-viewer-handle" /><button className="file-viewer-more" type="button" aria-label="Menu file" onClick={() => setFileMenuOpen((open) => !open)}>•••</button><button className="file-viewer-close" type="button" aria-label="Tutup file" onClick={() => { setFileViewer(null); setFileMenuOpen(false); }}>×</button></div>
-            {fileMenuOpen && <div className="file-viewer-menu"><button type="button" onClick={() => { navigator.clipboard?.writeText(fileViewer.code); setFileMenuOpen(false); }}>Salin kode</button><button type="button" onClick={() => { const blob = new Blob([fileViewer.code], { type: "text/plain;charset=utf-8" }); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = fileViewer.filename; link.click(); URL.revokeObjectURL(url); setFileMenuOpen(false); }}>Download kode</button></div>}
+          <section className="file-viewer-sheet" style={{ height: `${fileSheetHeight}dvh` }} onClick={(event) => event.stopPropagation()}>
+            <div className="file-viewer-toolbar"><span className="file-viewer-handle" role="slider" aria-label="Tarik untuk mengubah tinggi panel kode" aria-valuemin={45} aria-valuemax={96} aria-valuenow={Math.round(fileSheetHeight)} onPointerDown={handleFileDragStart} onPointerMove={handleFileDragMove} onPointerUp={handleFileDragEnd} onPointerCancel={handleFileDragEnd} /><button className="file-viewer-more" type="button" aria-label="Menu file" onClick={() => setFileMenuOpen((open) => !open)}>•••</button><button className="file-viewer-close" type="button" aria-label="Tutup file" onClick={() => { setFileViewer(null); setFileMenuOpen(false); setFileSheetHeight(88); }}>×</button></div>
+            {fileMenuOpen && <div className="file-viewer-menu"><button type="button" onClick={copyFileCode}>Salin kode</button><button type="button" onClick={() => { const blob = new Blob([fileViewer.code], { type: "text/plain;charset=utf-8" }); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = fileViewer.filename; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); setFileMenuOpen(false); }}>Download kode</button></div>}
             <div className="file-viewer-heading"><strong>{fileViewer.filename}</strong><span>{fileViewer.language.toUpperCase()}</span></div>
             <pre className="file-viewer-code"><code>{fileViewer.code}</code></pre>
           </section>
@@ -372,7 +437,7 @@ export default function App() {
           </button>
           {modelOpen && (
             <div className="model-popover" role="listbox" aria-label="Daftar model">
-              {MODELS.map((item) => (
+              {availableModels.map((item) => (
                 <button key={item} type="button" role="option" aria-checked={item === model} className="model-option"
                   onClick={() => { setModel(item); setModelOpen(false); }}>
                   <span>{prettyModel(item)}</span>{item === model && <CheckIcon />}
