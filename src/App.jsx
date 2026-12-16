@@ -541,13 +541,14 @@ export default function App() {
         <div className="settings-layer" onClick={() => setSkillsOpen(false)}>
           <section className="settings-panel skills-panel" onClick={(event) => event.stopPropagation()}>
             <div className="settings-header"><div><span className="settings-eyebrow">WORKSPACE</span><h2>Skills</h2></div><button className="settings-close" onClick={() => setSkillsOpen(false)} aria-label="Tutup">×</button></div>
-            <p className="skills-intro">Pilih skill yang ingin dipakai. Skill tersimpan di server ZousiX dan diterapkan otomatis pada chat yang mengaktifkannya.</p>
+            <p className="skills-intro">Semua skill yang terpasang langsung dibaca dan diterapkan otomatis di setiap percakapan. Tidak perlu mengaktifkan satu per satu.</p>
             <div className="skills-list">
               {skillCatalog.map((skill) => (
-                <button key={skill.id} type="button" className={`skill-option${activeSkills.includes(skill.id) ? " is-active" : ""}`} aria-pressed={activeSkills.includes(skill.id)} onClick={() => setActiveSkills((items) => items.includes(skill.id) ? items.filter((item) => item !== skill.id) : [...items, skill.id])}>
-                  <span className="skill-check">{activeSkills.includes(skill.id) ? <CheckIcon /> : "+"}</span>
+                <div key={skill.id} className="skill-option is-active">
+                  <span className="skill-check"><CheckIcon /></span>
                   <span><strong>{skill.name}</strong><small>{skill.description || skill.source || "Skill lokal"}</small></span>
-                </button>
+                  <span className="skill-auto-label">OTOMATIS</span>
+                </div>
               ))}
               {!skillCatalog.length && <p className="sidebar-empty">Memuat daftar skill...</p>}
             </div>
@@ -567,7 +568,8 @@ export default function App() {
           <section className="file-viewer-sheet" style={{ height: `${fileSheetHeight}dvh` }} onClick={(event) => event.stopPropagation()}>
             <div className="file-viewer-toolbar"><span className="file-viewer-handle" role="slider" aria-label="Tarik untuk mengubah tinggi panel kode" aria-valuemin={45} aria-valuemax={96} aria-valuenow={Math.round(fileSheetHeight)} onPointerDown={handleFileDragStart} onPointerMove={handleFileDragMove} onPointerUp={handleFileDragEnd} onPointerCancel={handleFileDragEnd} /><button className="file-viewer-more" type="button" aria-label="Menu file" onClick={() => setFileMenuOpen((open) => !open)}>•••</button><button className="file-viewer-close" type="button" aria-label="Tutup file" onClick={() => { setFileViewer(null); setFileMenuOpen(false); setFileSheetHeight(88); }}>×</button></div>
             {fileMenuOpen && <div className="file-viewer-menu"><button type="button" onClick={copyFileCode}>Salin kode</button><button type="button" onClick={() => { const blob = new Blob([fileViewer.code], { type: "text/plain;charset=utf-8" }); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = fileViewer.filename; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); setFileMenuOpen(false); }}>Download kode</button></div>}
-            <div className="file-viewer-heading"><strong>{fileViewer.filename}</strong><span>{fileViewer.language.toUpperCase()} · KODE SIAP</span></div>
+            <div className="file-viewer-heading"><strong>{fileViewer.filename}</strong><span>{fileViewer.language.toUpperCase()} · SELESAI</span></div>
+            <div className="file-generation-progress"><div className="file-generation-progress-label"><span>Pembuatan kode</span><strong>100%</strong></div><div className="file-generation-progress-track"><span /></div><small>Kode berhasil diterima dari AI</small></div>
             {fileViewer.language === "html" && <div className="file-viewer-tabs"><button type="button" className={fileViewer.view !== "code" ? "is-active" : ""} onClick={() => setFileViewer((current) => ({ ...current, view: "preview" }))}>Preview</button><button type="button" className={fileViewer.view === "code" ? "is-active" : ""} onClick={() => setFileViewer((current) => ({ ...current, view: "code" }))}>Code</button></div>}
             {fileViewer.language === "html" && fileViewer.view !== "code" ? <iframe className="file-viewer-preview" title={fileViewer.filename + " preview"} sandbox="allow-scripts allow-forms" srcDoc={fileViewer.code} /> : <pre className="file-viewer-code"><code>{fileViewer.code}</code></pre>}
           </section>
