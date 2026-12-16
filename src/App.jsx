@@ -460,7 +460,7 @@ export default function App() {
     try {
       const response = await fetch(`${API_BASE}/api/chat`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: content, provider: selectedModel?.provider, model: selectedModel?.id, messages: history, skills: activeSkills })
+        body: JSON.stringify({ message: content, provider: selectedModel?.provider, model: selectedModel?.id, messages: history, skills: activeSkills, isFirstReply: history.length === 1 })
       });
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
@@ -566,18 +566,16 @@ export default function App() {
       {fileViewer && (
         <div className="file-viewer-backdrop" onClick={() => { setFileViewer(null); setFileMenuOpen(false); }}>
           <section className="file-viewer-sheet" style={{ height: `${fileSheetHeight}dvh` }} onClick={(event) => event.stopPropagation()}>
-            <div className="file-viewer-toolbar"><span className="file-viewer-handle" role="slider" aria-label="Tarik untuk mengubah tinggi panel kode" aria-valuemin={45} aria-valuemax={96} aria-valuenow={Math.round(fileSheetHeight)} onPointerDown={handleFileDragStart} onPointerMove={handleFileDragMove} onPointerUp={handleFileDragEnd} onPointerCancel={handleFileDragEnd} /><button className="file-viewer-more" type="button" aria-label="Menu file" onClick={() => setFileMenuOpen((open) => !open)}>•••</button><button className="file-viewer-close" type="button" aria-label="Tutup file" onClick={() => { setFileViewer(null); setFileMenuOpen(false); setFileSheetHeight(88); }}>×</button></div>
-            {fileMenuOpen && <div className="file-viewer-menu"><button type="button" onClick={copyFileCode}>Salin kode</button><button type="button" onClick={() => { const blob = new Blob([fileViewer.code], { type: "text/plain;charset=utf-8" }); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = fileViewer.filename; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); setFileMenuOpen(false); }}>Download kode</button></div>}
-            <div className="file-viewer-heading"><strong>{fileViewer.filename}</strong><span>{fileViewer.language.toUpperCase()} · SELESAI</span></div>
-            <div className="file-generation-progress"><div className="file-generation-progress-label"><span>Pembuatan kode</span><strong>100%</strong></div><div className="file-generation-progress-track"><span /></div><small>Kode berhasil diterima dari AI</small></div>
-            {fileViewer.language === "html" && <div className="file-viewer-tabs"><button type="button" className={fileViewer.view !== "code" ? "is-active" : ""} onClick={() => setFileViewer((current) => ({ ...current, view: "preview" }))}>Preview</button><button type="button" className={fileViewer.view === "code" ? "is-active" : ""} onClick={() => setFileViewer((current) => ({ ...current, view: "code" }))}>Code</button></div>}
+            <div className="file-viewer-toolbar"><button className="file-viewer-more" type="button" aria-label="Menu file" onClick={() => setFileMenuOpen((open) => !open)}>•••</button><span className="file-viewer-handle" role="slider" aria-label="Tarik ke bawah untuk menutup panel kode" aria-valuemin={45} aria-valuemax={96} aria-valuenow={Math.round(fileSheetHeight)} onPointerDown={handleFileDragStart} onPointerMove={handleFileDragMove} onPointerUp={handleFileDragEnd} onPointerCancel={handleFileDragEnd} /><strong className="file-viewer-top-name">{fileViewer.filename}</strong></div>
+            {fileMenuOpen && <div className="file-viewer-menu"><button type="button" onClick={copyFileCode}>Copy</button><button type="button" onClick={() => { const blob = new Blob([fileViewer.code], { type: "text/plain;charset=utf-8" }); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = fileViewer.filename; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); setFileMenuOpen(false); }}>Download</button>{fileViewer.language === "html" && <button type="button" onClick={() => { setFileViewer((current) => ({ ...current, view: current.view === "preview" ? "code" : "preview" })); setFileMenuOpen(false); }}>Preview</button>}</div>}
+            }
             {fileViewer.language === "html" && fileViewer.view !== "code" ? <iframe className="file-viewer-preview" title={fileViewer.filename + " preview"} sandbox="allow-scripts allow-forms" srcDoc={fileViewer.code} /> : <pre className="file-viewer-code"><code>{fileViewer.code}</code></pre>}
           </section>
         </div>
       )}
       <section ref={conversationRef} onScroll={(event) => { const el = event.currentTarget; wasAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64; }} className={`conversation ${messages.length ? "has-messages" : "is-empty"}`}>
         {messages.length === 0 ? <div className="welcome"><div className="welcome-symbol"><SparkMark /></div><h1>Selamat datang, Z Ell</h1></div> :
-          <div className="message-list">{messages.map((message, index) => <article className={message.role === "user" ? "user-message" : "assistant-message"} key={index}>{message.role === "assistant" ? <MessageContent content={message.content} onOpenFile={(file) => { setFileViewer(file); setFileMenuOpen(false); }} /> : message.content}</article>)}{sending && <p className="connection-note">ZousiX sedang berpikir...</p>}</div>}
+          <div className="message-list">{messages.map((message, index) => <article className={message.role === "user" ? "user-message" : "assistant-message"} key={index}>{message.role === "assistant" ? <MessageContent content={message.content} onOpenFile={(file) => { setFileViewer({ ...file, view: "code" }); setFileMenuOpen(false); }} /> : message.content}</article>)}{sending && <p className="connection-note">ZousiX sedang berpikir...</p>}</div>}
       </section>
 
       <form
