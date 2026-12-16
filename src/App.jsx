@@ -69,7 +69,30 @@ function MarkdownText({ value }) {
   })}</div>;
 }
 
+function CodeBlockCard({ code, language = "text" }) {
+  const [expanded, setExpanded] = useState(false);
+  const [copied, setCopied] = useState(false);
+  async function copyCode() {
+    try { await navigator.clipboard.writeText(code); }
+    catch {
+      const field = document.createElement("textarea");
+      field.value = code; field.style.position = "fixed"; field.style.opacity = "0";
+      document.body.appendChild(field); field.select(); document.execCommand("copy"); field.remove();
+    }
+    setCopied(true); window.setTimeout(() => setCopied(false), 1500);
+  }
+  const label = String(language || "text").toUpperCase();
+  return <section className={"code-block-card" + (expanded ? " is-expanded" : "")}>
+    <button type="button" className="code-block-summary" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
+      <span className="code-block-language"><span className="code-block-mark">{"</>"}</span><span><strong>{label}</strong><small>{code.split("\n").length} baris kode</small></span></span>
+      <span className="code-block-summary-actions"><span>{expanded ? "Tutup" : "Tampilkan kode"}</span><span className={"code-block-chevron" + (expanded ? " is-open" : "")}><ChevronIcon /></span></span>
+    </button>
+    {expanded && <div className="code-block-body"><div className="code-block-toolbar"><span>{label} source</span><button type="button" onClick={copyCode}>{copied ? "Tersalin" : "Salin kode"}</button></div><pre className="message-code"><code>{code}</code></pre></div>}
+  </section>;
+}
+
 function HtmlPreviewCard({ code, filename = "index.html" }) {
+  const [expanded, setExpanded] = useState(false);
   const [view, setView] = useState("preview");
   const [copied, setCopied] = useState(false);
   async function copyCode() {
@@ -79,21 +102,25 @@ function HtmlPreviewCard({ code, filename = "index.html" }) {
       field.value = code; field.style.position = "fixed"; field.style.opacity = "0";
       document.body.appendChild(field); field.select(); document.execCommand("copy"); field.remove();
     }
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1600);
+    setCopied(true); window.setTimeout(() => setCopied(false), 1500);
   }
-  return <section className="html-preview-card">
-    <div className="html-preview-toolbar">
-      <div className="html-preview-file"><span className="html-preview-file-icon">{"</>"}</span><span><strong>{filename}</strong><small>HTML · Live preview</small></span></div>
-      <div className="html-preview-actions">
-        <div className="html-preview-tabs" role="tablist" aria-label="Tampilan HTML">
-          <button type="button" role="tab" aria-selected={view === "preview"} className={view === "preview" ? "is-active" : ""} onClick={() => setView("preview")}>Preview</button>
-          <button type="button" role="tab" aria-selected={view === "code"} className={view === "code" ? "is-active" : ""} onClick={() => setView("code")}>Code</button>
+  return <section className={"html-preview-card" + (expanded ? " is-expanded" : "")}>
+    <button type="button" className="code-block-summary" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
+      <span className="code-block-language"><span className="code-block-mark">{"</>"}</span><span><strong>{filename}</strong><small>HTML · {code.split("\n").length} baris</small></span></span>
+      <span className="code-block-summary-actions"><span>{expanded ? "Tutup" : "Buka preview & kode"}</span><span className={"code-block-chevron" + (expanded ? " is-open" : "")}><ChevronIcon /></span></span>
+    </button>
+    {expanded && <>
+      <div className="html-preview-toolbar">
+        <div className="html-preview-actions">
+          <div className="html-preview-tabs" role="tablist" aria-label="Tampilan HTML">
+            <button type="button" role="tab" aria-selected={view === "preview"} className={view === "preview" ? "is-active" : ""} onClick={() => setView("preview")}>Preview</button>
+            <button type="button" role="tab" aria-selected={view === "code"} className={view === "code" ? "is-active" : ""} onClick={() => setView("code")}>Code</button>
+          </div>
+          <button className="html-preview-copy" type="button" onClick={copyCode}>{copied ? "Tersalin" : "Salin"}</button>
         </div>
-        <button className="html-preview-copy" type="button" onClick={copyCode}>{copied ? "Tersalin" : "Salin"}</button>
       </div>
-    </div>
-    {view === "preview" ? <iframe className="html-preview-frame" title={filename + " live preview"} sandbox="allow-scripts allow-forms" srcDoc={code} /> : <pre className="html-preview-code"><code>{code}</code></pre>}
+      {view === "preview" ? <iframe className="html-preview-frame" title={filename + " live preview"} sandbox="allow-scripts allow-forms" srcDoc={code} /> : <pre className="html-preview-code"><code>{code}</code></pre>}
+    </>}
   </section>;
 }
 
@@ -119,7 +146,7 @@ function MessageContent({ content, onOpenFile }) {
   return <div className="message-content">{parts.map((part, index) => {
     if (part.type === "html") return <HtmlPreviewCard key={index} filename={part.filename} code={part.code} />;
     if (part.type === "file") return <button className="generated-file-card" key={index} type="button" onClick={() => onOpenFile({ filename: part.filename, code: part.code, language: part.language })}><span className="generated-file-icon">{"</>"}</span><span className="generated-file-meta"><strong>{part.filename}</strong><small>{part.language.toUpperCase()} · Buka file</small></span><span className="generated-file-arrow"><RightArrowIcon /></span></button>;
-    if (part.type === "code") return <pre className="message-code" key={index}><code>{part.code}</code></pre>;
+    if (part.type === "code") return <CodeBlockCard key={index} language={part.language} code={part.code} />;
     return <div className="message-prose" key={index}><MarkdownText value={part.value} /></div>;
   })}</div>;
 }
@@ -420,6 +447,7 @@ export default function App() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Skill gagal dipasang.");
       setSkillCatalog((items) => [...items.filter((item) => item.id !== data.skill.id), data.skill]);
+      setActiveSkills((items) => items.includes(data.skill.id) ? items : [...items, data.skill.id]);
       setSkillUrl("");
     } catch (error) {
       setSkillError(error.message || "Tidak dapat memasang skill.");
