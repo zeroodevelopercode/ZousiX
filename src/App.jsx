@@ -574,7 +574,7 @@ export default function App() {
         </div>
       )}
       <section ref={conversationRef} onScroll={(event) => { const el = event.currentTarget; wasAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64; }} className={`conversation ${messages.length ? "has-messages" : "is-empty"}`}>
-        {messages.length === 0 ? <div className="welcome"><div className="welcome-symbol"><SparkMark /></div><h1>Selamat datang, Z Ell</h1></div> :
+        {messages.length === 0 ? <div className="welcome"><div className="welcome-symbol"><SparkMark /></div><span className="welcome-skills-loaded">✦ Skills loaded</span><h1>Selamat datang, Z Ell</h1><p className="welcome-greeting">Mau mengerjakan apa hari ini?</p></div> :
           <div className="message-list">{messages.map((message, index) => <article className={message.role === "user" ? "user-message" : "assistant-message"} key={index}>{message.role === "assistant" ? <MessageContent content={message.content} onOpenFile={(file) => { setFileViewer({ ...file, view: "code" }); setFileMenuOpen(false); }} /> : message.content}</article>)}{sending && <p className="connection-note">ZousiX sedang berpikir...</p>}</div>}
       </section>
 
