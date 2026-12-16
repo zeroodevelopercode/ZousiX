@@ -347,10 +347,15 @@ export default function App() {
     if (!fileDragRef.current) return;
     const { delta } = fileDragRef.current;
     fileDragRef.current = null;
-    if (delta < -120) {
+    // Swipe down closes the sheet; swipe up expands it. Small drags snap to the nearest stop.
+    if (delta < -105) {
       setFileViewer(null);
       setFileMenuOpen(false);
       setFileSheetHeight(88);
+      return;
+    }
+    if (delta > 85) {
+      setFileSheetHeight(96);
       return;
     }
     const stops = [60, 88, 96];
@@ -568,7 +573,6 @@ export default function App() {
           <section className="file-viewer-sheet" style={{ height: `${fileSheetHeight}dvh` }} onClick={(event) => event.stopPropagation()}>
             <div className="file-viewer-toolbar"><button className="file-viewer-more" type="button" aria-label="Menu file" onClick={() => setFileMenuOpen((open) => !open)}>•••</button><span className="file-viewer-handle" role="slider" aria-label="Tarik ke bawah untuk menutup panel kode" aria-valuemin={45} aria-valuemax={96} aria-valuenow={Math.round(fileSheetHeight)} onPointerDown={handleFileDragStart} onPointerMove={handleFileDragMove} onPointerUp={handleFileDragEnd} onPointerCancel={handleFileDragEnd} /><strong className="file-viewer-top-name">{fileViewer.filename}</strong></div>
             {fileMenuOpen && <div className="file-viewer-menu"><button type="button" onClick={copyFileCode}>Copy</button><button type="button" onClick={() => { const blob = new Blob([fileViewer.code], { type: "text/plain;charset=utf-8" }); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = fileViewer.filename; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); setFileMenuOpen(false); }}>Download</button>{fileViewer.language === "html" && <button type="button" onClick={() => { setFileViewer((current) => ({ ...current, view: current.view === "preview" ? "code" : "preview" })); setFileMenuOpen(false); }}>Preview</button>}</div>}
-            }
             {fileViewer.language === "html" && fileViewer.view !== "code" ? <iframe className="file-viewer-preview" title={fileViewer.filename + " preview"} sandbox="allow-scripts allow-forms" srcDoc={fileViewer.code} /> : <pre className="file-viewer-code"><code>{fileViewer.code}</code></pre>}
           </section>
         </div>
