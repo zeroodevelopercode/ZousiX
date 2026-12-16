@@ -35,25 +35,41 @@ function MarkdownText({ value }) {
   let paragraph = [];
   let list = [];
   let listType = "";
+  const isTableRow = (line) => /^\s*\|?.+\|.+\|?\s*$/.test(line) && line.includes("|");
+  const isTableDivider = (line) => /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line);
+  const splitCells = (line) => line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
   const flushParagraph = () => { if (paragraph.length) { blocks.push({ type: "paragraph", lines: paragraph }); paragraph = []; } };
   const flushList = () => { if (list.length) { blocks.push({ type: listType, items: list }); list = []; listType = ""; } };
-  lines.forEach((line) => {
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (isTableRow(line) && i + 1 < lines.length && isTableDivider(lines[i + 1])) {
+      flushParagraph(); flushList();
+      const headers = splitCells(line);
+      i += 1;
+      const rows = [];
+      while (i + 1 < lines.length && isTableRow(lines[i + 1]) && !isTableDivider(lines[i + 1])) {
+        i += 1;
+        rows.push(splitCells(lines[i]));
+      }
+      blocks.push({ type: "table", headers, rows });
+      continue;
+    }
     const heading = line.match(/^\s{0,3}(#{1,3})\s+(.+)$/);
     const bullet = line.match(/^\s*[-*+]\s+(.+)$/);
     const numbered = line.match(/^\s*\d+[.)]\s+(.+)$/);
-    if (!line.trim()) { flushParagraph(); flushList(); return; }
-    if (heading) { flushParagraph(); flushList(); blocks.push({ type: "heading", level: heading[1].length, text: heading[2] }); return; }
+    if (!line.trim()) { flushParagraph(); flushList(); continue; }
+    if (heading) { flushParagraph(); flushList(); blocks.push({ type: "heading", level: heading[1].length, text: heading[2] }); continue; }
     if (bullet || numbered) {
       flushParagraph();
       const nextType = bullet ? "ul" : "ol";
       if (listType && listType !== nextType) flushList();
       listType = nextType;
       list.push((bullet || numbered)[1]);
-      return;
+      continue;
     }
     flushList();
     paragraph.push(line);
-  });
+  }
   flushParagraph();
   flushList();
   return <div className="markdown-body">{blocks.map((block, index) => {
@@ -65,63 +81,23 @@ function MarkdownText({ value }) {
       const Tag = block.type;
       return <Tag key={index}>{block.items.map((item, itemIndex) => <li key={itemIndex}>{renderInlineMarkdown(item, `l${index}-${itemIndex}`)}</li>)}</Tag>;
     }
+    if (block.type === "table") return <div className="markdown-table-wrap" key={index}><table className="markdown-table"><thead><tr>{block.headers.map((cell, cellIndex) => <th key={cellIndex}>{renderInlineMarkdown(cell, `th${index}-${cellIndex}`)}</th>)}</tr></thead><tbody>{block.rows.map((row, rowIndex) => <tr key={rowIndex}>{block.headers.map((_, cellIndex) => <td key={cellIndex}>{renderInlineMarkdown(row[cellIndex] || "", `td${index}-${rowIndex}-${cellIndex}`)}</td>)}</tr>)}</tbody></table></div>;
     return <p key={index}>{block.lines.map((line, lineIndex) => <React.Fragment key={lineIndex}>{lineIndex > 0 && <br />}{renderInlineMarkdown(line, `p${index}-${lineIndex}`)}</React.Fragment>)}</p>;
   })}</div>;
 }
 
-function CodeBlockCard({ code, language = "text" }) {
-  const [expanded, setExpanded] = useState(false);
-  const [copied, setCopied] = useState(false);
-  async function copyCode() {
-    try { await navigator.clipboard.writeText(code); }
-    catch {
-      const field = document.createElement("textarea");
-      field.value = code; field.style.position = "fixed"; field.style.opacity = "0";
-      document.body.appendChild(field); field.select(); document.execCommand("copy"); field.remove();
-    }
-    setCopied(true); window.setTimeout(() => setCopied(false), 1500);
-  }
+function CodeBlockCard({ code, language = "text", onOpen }) {
   const label = String(language || "text").toUpperCase();
-  return <section className={"code-block-card" + (expanded ? " is-expanded" : "")}>
-    <button type="button" className="code-block-summary" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
-      <span className="code-block-language"><span className="code-block-mark">{"</>"}</span><span><strong>{label}</strong><small>{code.split("\n").length} baris kode</small></span></span>
-      <span className="code-block-summary-actions"><span>{expanded ? "Tutup" : "Tampilkan kode"}</span><span className={"code-block-chevron" + (expanded ? " is-open" : "")}><ChevronIcon /></span></span>
-    </button>
-    {expanded && <div className="code-block-body"><div className="code-block-toolbar"><span>{label} source</span><button type="button" onClick={copyCode}>{copied ? "Tersalin" : "Salin kode"}</button></div><pre className="message-code"><code>{code}</code></pre></div>}
-  </section>;
+  return <button type="button" className="code-block-card code-block-trigger" onClick={() => onOpen({ filename: `snippet.${language === "text" ? "txt" : language}`, language, code })}>
+    <span className="code-block-language"><span className="code-block-mark">{"</>"}</span><span><strong>{label}</strong><small>{code.split("\n").length} baris kode · Buka editor</small></span></span>
+    <span className="code-block-summary-actions"><span>Buka kode</span><ChevronIcon /></span>
+  </button>;
 }
-
-function HtmlPreviewCard({ code, filename = "index.html" }) {
-  const [expanded, setExpanded] = useState(false);
-  const [view, setView] = useState("preview");
-  const [copied, setCopied] = useState(false);
-  async function copyCode() {
-    try { await navigator.clipboard.writeText(code); }
-    catch {
-      const field = document.createElement("textarea");
-      field.value = code; field.style.position = "fixed"; field.style.opacity = "0";
-      document.body.appendChild(field); field.select(); document.execCommand("copy"); field.remove();
-    }
-    setCopied(true); window.setTimeout(() => setCopied(false), 1500);
-  }
-  return <section className={"html-preview-card" + (expanded ? " is-expanded" : "")}>
-    <button type="button" className="code-block-summary" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
-      <span className="code-block-language"><span className="code-block-mark">{"</>"}</span><span><strong>{filename}</strong><small>HTML · {code.split("\n").length} baris</small></span></span>
-      <span className="code-block-summary-actions"><span>{expanded ? "Tutup" : "Buka preview & kode"}</span><span className={"code-block-chevron" + (expanded ? " is-open" : "")}><ChevronIcon /></span></span>
-    </button>
-    {expanded && <>
-      <div className="html-preview-toolbar">
-        <div className="html-preview-actions">
-          <div className="html-preview-tabs" role="tablist" aria-label="Tampilan HTML">
-            <button type="button" role="tab" aria-selected={view === "preview"} className={view === "preview" ? "is-active" : ""} onClick={() => setView("preview")}>Preview</button>
-            <button type="button" role="tab" aria-selected={view === "code"} className={view === "code" ? "is-active" : ""} onClick={() => setView("code")}>Code</button>
-          </div>
-          <button className="html-preview-copy" type="button" onClick={copyCode}>{copied ? "Tersalin" : "Salin"}</button>
-        </div>
-      </div>
-      {view === "preview" ? <iframe className="html-preview-frame" title={filename + " live preview"} sandbox="allow-scripts allow-forms" srcDoc={code} /> : <pre className="html-preview-code"><code>{code}</code></pre>}
-    </>}
-  </section>;
+function HtmlPreviewCard({ code, filename = "index.html", onOpen }) {
+  return <button type="button" className="code-block-card code-block-trigger" onClick={() => onOpen({ filename, language: "html", code })}>
+    <span className="code-block-language"><span className="code-block-mark">{"</>"}</span><span><strong>{filename}</strong><small>HTML · {code.split("\n").length} baris · Preview tersedia</small></span></span>
+    <span className="code-block-summary-actions"><span>Buka preview</span><ChevronIcon /></span>
+  </button>;
 }
 
 function MessageContent({ content, onOpenFile }) {
@@ -144,9 +120,9 @@ function MessageContent({ content, onOpenFile }) {
   }
   if (cursor < content.length) parts.push({ type: "text", value: content.slice(cursor) });
   return <div className="message-content">{parts.map((part, index) => {
-    if (part.type === "html") return <HtmlPreviewCard key={index} filename={part.filename} code={part.code} />;
+    if (part.type === "html") return <HtmlPreviewCard key={index} filename={part.filename} code={part.code} onOpen={onOpenFile} />;
     if (part.type === "file") return <button className="generated-file-card" key={index} type="button" onClick={() => onOpenFile({ filename: part.filename, code: part.code, language: part.language })}><span className="generated-file-icon">{"</>"}</span><span className="generated-file-meta"><strong>{part.filename}</strong><small>{part.language.toUpperCase()} · Buka file</small></span><span className="generated-file-arrow"><RightArrowIcon /></span></button>;
-    if (part.type === "code") return <CodeBlockCard key={index} language={part.language} code={part.code} />;
+    if (part.type === "code") return <CodeBlockCard key={index} language={part.language} code={part.code} onOpen={onOpenFile} />;
     return <div className="message-prose" key={index}><MarkdownText value={part.value} /></div>;
   })}</div>;
 }
@@ -424,7 +400,7 @@ export default function App() {
 
   useEffect(() => {
     fetch(`${API_BASE}/api/skills`).then((r) => r.ok ? r.json() : null).then((data) => {
-      if (Array.isArray(data?.skills)) setSkillCatalog(data.skills);
+      if (Array.isArray(data?.skills)) { setSkillCatalog(data.skills); setActiveSkills(data.skills.map((skill) => skill.id)); }
     }).catch(() => {});
   }, []);
 
@@ -591,8 +567,9 @@ export default function App() {
           <section className="file-viewer-sheet" style={{ height: `${fileSheetHeight}dvh` }} onClick={(event) => event.stopPropagation()}>
             <div className="file-viewer-toolbar"><span className="file-viewer-handle" role="slider" aria-label="Tarik untuk mengubah tinggi panel kode" aria-valuemin={45} aria-valuemax={96} aria-valuenow={Math.round(fileSheetHeight)} onPointerDown={handleFileDragStart} onPointerMove={handleFileDragMove} onPointerUp={handleFileDragEnd} onPointerCancel={handleFileDragEnd} /><button className="file-viewer-more" type="button" aria-label="Menu file" onClick={() => setFileMenuOpen((open) => !open)}>•••</button><button className="file-viewer-close" type="button" aria-label="Tutup file" onClick={() => { setFileViewer(null); setFileMenuOpen(false); setFileSheetHeight(88); }}>×</button></div>
             {fileMenuOpen && <div className="file-viewer-menu"><button type="button" onClick={copyFileCode}>Salin kode</button><button type="button" onClick={() => { const blob = new Blob([fileViewer.code], { type: "text/plain;charset=utf-8" }); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = fileViewer.filename; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); setFileMenuOpen(false); }}>Download kode</button></div>}
-            <div className="file-viewer-heading"><strong>{fileViewer.filename}</strong><span>{fileViewer.language.toUpperCase()}</span></div>
-            <pre className="file-viewer-code"><code>{fileViewer.code}</code></pre>
+            <div className="file-viewer-heading"><strong>{fileViewer.filename}</strong><span>{fileViewer.language.toUpperCase()} · KODE SIAP</span></div>
+            {fileViewer.language === "html" && <div className="file-viewer-tabs"><button type="button" className={fileViewer.view !== "code" ? "is-active" : ""} onClick={() => setFileViewer((current) => ({ ...current, view: "preview" }))}>Preview</button><button type="button" className={fileViewer.view === "code" ? "is-active" : ""} onClick={() => setFileViewer((current) => ({ ...current, view: "code" }))}>Code</button></div>}
+            {fileViewer.language === "html" && fileViewer.view !== "code" ? <iframe className="file-viewer-preview" title={fileViewer.filename + " preview"} sandbox="allow-scripts allow-forms" srcDoc={fileViewer.code} /> : <pre className="file-viewer-code"><code>{fileViewer.code}</code></pre>}
           </section>
         </div>
       )}
