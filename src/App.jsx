@@ -400,7 +400,7 @@ export default function App() {
       const catalog = Array.isArray(data?.providers)
         ? data.providers.flatMap((provider) => (provider.models || []).map((item) => ({
             id: item.id, name: item.name || prettyModel(item.id), provider: provider.id,
-            providerName: provider.name, key: `${provider.id}::${item.id}`
+            providerName: provider.name, contextLimit: item.contextLimit || null, maxOutput: item.maxOutput || null, key: `${provider.id}::${item.id}`
           })))
         : [];
       setAvailableModels(catalog);
