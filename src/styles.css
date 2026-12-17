@@ -831,3 +831,14 @@ html, body, #root { height: 100%; overflow: hidden; }
     transition-delay: 0ms;
   }
 }
+
+.assistant-message,
+.user-message,
+.welcome,
+.conversation-indicator,
+.code-block-card,
+.html-preview-card,
+.code-block-body,
+.file-viewer-menu {
+  animation-delay: var(--ui-motion-delay);
+}
