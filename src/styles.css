@@ -750,13 +750,7 @@ html, body, #root { height: 100%; overflow: hidden; }
 .sidebar-panel,
 .sidebar-item,
 .settings-layer,
-.settings-panel,
-.file-viewer-backdrop,
-.file-viewer-sheet,
-.limit-sheet-backdrop,
-.limit-sheet,
-.model-popover,
-.tools-popover {
+.settings-panel {
   animation-delay: var(--ui-motion-delay);
 }
 .sidebar-layer.is-closing,
@@ -769,12 +763,10 @@ html, body, #root { height: 100%; overflow: hidden; }
 .composer-plus,
 .composer-send,
 .composer-model-wrap,
-.composer-model,
+ .composer-model,
 .limit-indicator-button,
 .code-block-summary,
-.code-block-chevron,
-.file-viewer-sheet,
-.limit-sheet {
+.code-block-chevron {
   transition-delay: var(--ui-motion-delay);
 }
 .model-popover,
@@ -788,13 +780,7 @@ html, body, #root { height: 100%; overflow: hidden; }
   .sidebar-panel,
   .sidebar-item,
   .settings-layer,
-  .settings-panel,
-  .file-viewer-backdrop,
-  .file-viewer-sheet,
-  .limit-sheet-backdrop,
-  .limit-sheet,
-  .model-popover,
-  .tools-popover {
+  .settings-panel {
     animation-delay: 0ms;
   }
   .composer-dock,
