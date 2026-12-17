@@ -564,7 +564,7 @@ export default function App() {
       </header>
 
       {limitOpen && (
-        <div className="limit-sheet-backdrop" onClick={() => setLimitOpen(false)}>
+        <div className="limit-sheet-backdrop" onClick={closeLimitSheet}>
           <section className="limit-sheet" role="dialog" aria-modal="true" aria-label="Informasi limit model" onClick={(event) => event.stopPropagation()}>
             <div className="limit-sheet-handle" role="slider" aria-label="Geser untuk mengubah ukuran panel limit" aria-valuemin={35} aria-valuemax={88} aria-valuenow={Math.round(limitSheetHeight)} onPointerDown={handleLimitDragStart} onPointerMove={handleLimitDragMove} onPointerUp={handleLimitDragEnd} onPointerCancel={handleLimitDragEnd} />
             <div className="limit-sheet-heading">
@@ -655,18 +655,18 @@ export default function App() {
         onMouseDown={(event) => { if (event.target.closest("button")) event.preventDefault(); }}
       >
         <div className="composer-plus-wrap">
-          <button className="composer-plus" type="button" aria-label="Lampiran" aria-expanded={toolsOpen} onClick={() => { setModelOpen(false); setToolsOpen((open) => !open); }}><PlusIcon /></button>
+          <button className="composer-plus" type="button" aria-label="Lampiran" aria-expanded={toolsOpen} onClick={() => scheduleDropdown(() => { setModelOpen(false); setToolsOpen((open) => !open); })}><PlusIcon /></button>
           {toolsOpen && <div className="tools-popover">Lampiran akan tersedia segera.</div>}
         </div>
         <textarea ref={inputRef} className="composer-input" value={prompt}
           onChange={(event) => setPrompt(event.target.value)}
-          onPointerDown={() => { setToolsOpen(false); setModelOpen(false); }}
+          onPointerDown={() => scheduleDropdown(() => { setToolsOpen(false); setModelOpen(false); })}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); if (prompt.trim()) sendMessage(event); }
           }} placeholder="Tulis pesan untuk ZousiX..." rows={1} aria-label="Pesan untuk ZousiX" />
         <div className="composer-model-wrap">
           <button className="composer-model" type="button" aria-haspopup="listbox" aria-expanded={modelOpen} aria-label="Pilih model" tabIndex={composerOpen ? 0 : -1}
-            onClick={() => { setToolsOpen(false); setModelOpen((open) => !open); }}>
+            onClick={() => scheduleDropdown(() => { setToolsOpen(false); setModelOpen((open) => !open); })}>
             <span>{selectedModel ? selectedModel.name : "Model belum tersedia"}</span><ChevronIcon />
           </button>
           {modelOpen && (
