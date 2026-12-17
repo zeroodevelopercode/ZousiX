@@ -240,8 +240,21 @@ app.post("/api/chat", async (req, res) => {
     if (!response.ok) {
       const errorText = await response.text().catch(() => "");
       let errorMessage = `Provider returned HTTP ${response.status}`;
-      try { const parsed = JSON.parse(errorText); errorMessage = parsed.error?.message || parsed.message || errorMessage; } catch {}
-      return res.status(response.status).json({ error: errorMessage });
+      let providerCode = null;
+      let errorType = null;
+      try {
+        const parsed = JSON.parse(errorText);
+        const providerError = parsed.error || parsed;
+        errorMessage = providerError.message || parsed.message || errorMessage;
+        providerCode = providerError.code || null;
+        errorType = providerError.metadata?.error_type || providerError.metadata?.provider_code || null;
+      } catch {}
+      const details = [
+        `HTTP ${response.status}`,
+        providerCode ? `code ${providerCode}` : "",
+        errorType ? `type ${errorType}` : ""
+      ].filter(Boolean).join(" · ");
+      return res.status(response.status).json({ error: `${details}: ${errorMessage}` });
     }
     if (!response.body) return res.status(502).json({ error: "Provider tidak mengirim response body." });
     const contentType = response.headers.get("content-type") || "";
