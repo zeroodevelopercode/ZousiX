@@ -389,9 +389,7 @@ export default function App() {
     fileDragRef.current = null;
     // Swipe down closes the sheet; swipe up expands it. Small drags snap to the nearest stop.
     if (delta < -105) {
-      setFileViewer(null);
-      setFileMenuOpen(false);
-      setFileSheetHeight(88);
+      closeFileViewer();
       return;
     }
     if (delta > 85) {
