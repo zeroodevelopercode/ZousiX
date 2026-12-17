@@ -205,7 +205,7 @@ app.post("/api/chat", async (req, res) => {
     const conversationMessages = Array.isArray(req.body?.messages) ? req.body.messages : [];
     const latestUserText = [...conversationMessages].reverse().find((item) => item?.role === "user" && typeof item.content === "string")?.content || message;
     const taskText = `${message}\n${latestUserText}`.toLowerCase();
-    const isDesignTask = /\\b(ui|ux|website|web app|landing page|dashboard|portfolio|homepage|interface|layout|component|figma|desain|desain|tampilan|halaman|frontend|css|html)\\b/.test(taskText);
+    const isDesignTask = /\b(ui|ux|website|web app|landing page|dashboard|portfolio|homepage|interface|layout|component|figma|desain|tampilan|halaman|frontend|css|html)\b/.test(taskText);
     const safeImportedSkills = installedSkills.filter((skill) =>
       !/^core instructions$/i.test(String(skill.name || "").trim()) &&
       !/#\\s*antislop\\b/i.test(String(skill.instructions || ""))
