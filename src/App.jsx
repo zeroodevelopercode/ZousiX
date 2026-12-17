@@ -80,18 +80,36 @@ function MarkdownText({ value }) {
   })}</div>;
 }
 
-function CodeBlockCard({ code, language = "text", onOpen }) {
-  const label = String(language || "text").toUpperCase();
-  return <button type="button" className="code-block-card code-block-trigger" onClick={() => onOpen({ filename: `snippet.${language === "text" ? "txt" : language}`, language, code })}>
-    <span className="code-block-language"><span className="code-block-mark">{"</>"}</span><span><strong>{label}</strong><small>{code.split("\n").length} baris kode · Buka editor</small></span></span>
-    <span className="code-block-summary-actions"><span>Buka kode</span><ChevronIcon /></span>
+async function copyText(value) {
+  try { await navigator.clipboard.writeText(value); return true; } catch {
+    const t = document.createElement("textarea");
+    t.value = value; t.style.cssText = "position:fixed;left:-9999px";
+    document.body.appendChild(t); t.select();
+    const ok = document.execCommand("copy"); t.remove(); return ok;
+  }
+}
+function downloadFile(name, code) {
+  const url = URL.createObjectURL(new Blob([code], { type: "text/plain;charset=utf-8" }));
+  const a = document.createElement("a"); a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function CopyButton({ text, label = "Salin" }) {
+  const [done, setDone] = useState(false);
+  useEffect(() => { if (!done) return; const id = setTimeout(() => setDone(false), 1800); return () => clearTimeout(id); }, [done]);
+  return <button type="button" className={`zx-copy${done ? " is-done" : ""}`} onClick={async () => setDone(await copyText(text))}>
+    <span className="zx-copy-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5" /><path d="M5 15V6a2 2 0 0 1 2-2h8" /></svg><CheckIcon /></span>
+    <span aria-live="polite">{done ? "Tersalin" : label}</span>
   </button>;
 }
-function HtmlPreviewCard({ code, filename = "index.html", onOpen }) {
-  return <button type="button" className="code-block-card code-block-trigger" onClick={() => onOpen({ filename, language: "html", code })}>
-    <span className="code-block-language"><span className="code-block-mark">{"</>"}</span><span><strong>{filename}</strong><small>HTML · {code.split("\n").length} baris · Preview tersedia</small></span></span>
-    <span className="code-block-summary-actions"><span>Buka preview</span><ChevronIcon /></span>
-  </button>;
+function FileCard({ file, onOpen }) {
+  const ext = file.filename.split(".").pop().toUpperCase();
+  return <div className="zx-file">
+    <button type="button" className="zx-file-open" onClick={() => onOpen(file)}>
+      <span className="zx-file-paper" aria-hidden="true">{"</>"}</span>
+      <span className="zx-file-meta"><strong>{file.filename}</strong><small>Kode · {ext}</small></span>
+    </button>
+    <button type="button" className="zx-file-download" onClick={() => downloadFile(file.filename, file.code)}>Unduh</button>
+  </div>;
 }
 
 function MessageContent({ content, onOpenFile }) {
@@ -114,11 +132,24 @@ function MessageContent({ content, onOpenFile }) {
   }
   if (cursor < content.length) parts.push({ type: "text", value: content.slice(cursor) });
   return <div className="message-content">{parts.map((part, index) => {
-    if (part.type === "html") return <HtmlPreviewCard key={index} filename={part.filename} code={part.code} onOpen={onOpenFile} />;
-    if (part.type === "file") return <button className="generated-file-card" key={index} type="button" onClick={() => onOpenFile({ filename: part.filename, code: part.code, language: part.language })}><span className="generated-file-icon">{"</>"}</span><span className="generated-file-meta"><strong>{part.filename}</strong><small>{part.language.toUpperCase()} · Buka file</small></span><span className="generated-file-arrow"><RightArrowIcon /></span></button>;
-    if (part.type === "code") return <CodeBlockCard key={index} language={part.language} code={part.code} onOpen={onOpenFile} />;
+    if (part.type === "html" || part.type === "file") return <FileCard key={index} file={{ filename: part.filename, code: part.code, language: part.type === "html" ? "html" : part.language }} onOpen={onOpenFile} />;
+    if (part.type === "code") return <div className="zx-code" key={index}><div className="zx-code-head"><span>{part.language}</span><CopyButton text={part.code} /></div><pre><code>{part.code}</code></pre></div>;
     return <div className="message-prose" key={index}><MarkdownText value={part.value} /></div>;
   })}</div>;
+}
+function AssistantMessage({ content, streaming, onOpenFile }) {
+  const [count, setCount] = useState(() => streaming ? 0 : content.length);
+  useEffect(() => {
+    if (count >= content.length) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const frame = requestAnimationFrame(() => setCount(still ? content.length : count + Math.max(1, Math.ceil((content.length - count) / 18))));
+    return () => cancelAnimationFrame(frame);
+  }, [count, content]);
+  const typing = streaming || count < content.length;
+  return <article className={`assistant-message${typing ? " is-typing" : ""}`}>
+    {content ? <MessageContent content={content.slice(0, count)} onOpenFile={onOpenFile} /> : <div className="zx-thinking"><SparkMark /><span>Sedang berpikir</span></div>}
+    {!typing && content && <div className="zx-actions"><CopyButton text={content} /></div>}
+  </article>;
 }
 function PlusIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>; }
 function ChevronIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>; }
@@ -272,7 +303,7 @@ export default function App() {
     const vw = document.documentElement.clientWidth;
     const border = 2;
     const safety = 2; // sedikit lebih sempit dari aslinya supaya tidak telat pindah baris
-    const width = vw - 2 * v("--side1") - 2 * v("--pad1") - 2 * v("--tx2") - border - safety;
+    const width = Math.min(vw - 2 * v("--side1"), 760) - 2 * v("--pad1") - 2 * v("--tx2") - border - safety;
 
     // satu probe dipakai ulang (tidak dibuat/dibuang tiap ketikan)
     let probe = probeRef.current;
@@ -327,18 +358,17 @@ export default function App() {
     } catch (error) { console.warn("Tidak dapat menyimpan percakapan lokal:", error); }
   }, [conversations, activeConversationId]);
 
-  function startNewChat() { setActiveConversationId(""); setMessages([]); setPrompt(""); setToolsOpen(false); setModelOpen(false); setFocused(false); }
-  function scheduleDropdown(action) {
+  function startNewChat() { if (sending) return; setActiveConversationId(""); setMessages([]); setPrompt(""); setToolsOpen(false); setModelOpen(false); setFocused(false); }
+  function scheduleDropdown(action) { action(); }
+  const [closing, setClosing] = useState("");
+  function animateOut(name, done) {
     window.clearTimeout(dropdownTimerRef.current);
-    dropdownTimerRef.current = window.setTimeout(action, 90);
+    setClosing(name);
+    dropdownTimerRef.current = window.setTimeout(() => { done(); setClosing(""); }, 190);
   }
-  function openFileViewer(file) {
-    scheduleDropdown(() => { setFileViewer({ ...file, view: file.view || "code" }); setFileMenuOpen(false); setFileSheetHeight(54); });
-  }
-  function closeFileViewer() {
-    scheduleDropdown(() => { setFileViewer(null); setFileMenuOpen(false); setFileSheetHeight(88); });
-  }
-  function closeLimitSheet() { scheduleDropdown(() => setLimitOpen(false)); }
+  function openFileViewer(file) { window.clearTimeout(dropdownTimerRef.current); setClosing(""); setLimitOpen(false); setFileViewer({ ...file, view: file.view || "code" }); setFileMenuOpen(false); setFileSheetHeight(72); }
+  function closeFileViewer() { animateOut("file", () => { setFileViewer(null); setFileMenuOpen(false); }); }
+  function closeLimitSheet() { animateOut("limit", () => setLimitOpen(false)); }
   function handleLimitDragStart(event) {
     event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -386,33 +416,16 @@ export default function App() {
     const stops = [60, 88, 96];
     setFileSheetHeight(stops.reduce((best, value) => Math.abs(value - fileSheetHeight) < Math.abs(best - fileSheetHeight) ? value : best, stops[0]));
   }
-  async function copyFileCode() {
-    const value = fileViewer?.code || "";
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error("Clipboard API tidak tersedia");
-      await navigator.clipboard.writeText(value);
-    } catch {
-      const temporary = document.createElement("textarea");
-      temporary.value = value;
-      temporary.setAttribute("readonly", "");
-      Object.assign(temporary.style, { position: "fixed", opacity: "0", left: "-9999px", top: "0" });
-      document.body.appendChild(temporary);
-      temporary.select();
-      const copied = document.execCommand("copy");
-      temporary.remove();
-      if (!copied) throw new Error("Gagal menyalin kode");
-    }
-    setFileMenuOpen(false);
-  }
-  function openConversation(chat) { setActiveConversationId(chat.id); setMessages(Array.isArray(chat.messages) ? chat.messages : []); setPrompt(""); setToolsOpen(false); setModelOpen(false); setMenuClosing(true); }
+  function openConversation(chat) { if (sending) return; setActiveConversationId(chat.id); setMessages(Array.isArray(chat.messages) ? chat.messages : []); setPrompt(""); setToolsOpen(false); setModelOpen(false); setMenuClosing(true); }
 
   useEffect(() => {
-    const container = conversationRef.current;
-    if (!container || !wasAtBottomRef.current) return;
-    requestAnimationFrame(() => {
-      container.scrollTo({ top: container.scrollHeight, behavior: "smooth" });
-    });
-  }, [messages, sending]);
+    const box = conversationRef.current;
+    const list = box?.firstElementChild;
+    if (!list) return;
+    const observer = new ResizeObserver(() => { if (wasAtBottomRef.current) box.scrollTop = box.scrollHeight; });
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [messages.length === 0]);
 
   useEffect(() => {
     fetch(`${API_BASE}/api/config`).then((r) => r.ok ? r.json() : null).then((data) => {
@@ -445,7 +458,8 @@ export default function App() {
   async function sendMessage(event) {
     event.preventDefault();
     const content = prompt.trim();
-    if (!content || sending) return;
+    if (!content || sending || !selectedModel) return;
+    wasAtBottomRef.current = true;
     if (!activeConversationId) setActiveConversationId(makeChatId());
     const history = [...messages, { role: "user", content }]
       .filter((item) => (item.role === "user" || item.role === "assistant") && typeof item.content === "string" && item.content.trim())
@@ -516,8 +530,8 @@ export default function App() {
       </header>
 
       {limitOpen && (
-        <div className="limit-sheet-backdrop" onClick={closeLimitSheet}>
-          <section className="limit-sheet" role="dialog" aria-modal="true" aria-label="Informasi limit model" onClick={(event) => event.stopPropagation()}>
+        <div className={`limit-sheet-backdrop${closing === "limit" ? " is-closing" : ""}`} onClick={closeLimitSheet}>
+          <section className="limit-sheet" style={{ height: `${limitSheetHeight}dvh` }} role="dialog" aria-modal="true" aria-label="Informasi limit model" onClick={(event) => event.stopPropagation()}>
             <div className="limit-sheet-handle" role="slider" aria-label="Geser untuk mengubah ukuran panel limit" aria-valuemin={35} aria-valuemax={88} aria-valuenow={Math.round(limitSheetHeight)} onPointerDown={handleLimitDragStart} onPointerMove={handleLimitDragMove} onPointerUp={handleLimitDragEnd} onPointerCancel={handleLimitDragEnd} />
             <div className="limit-sheet-heading">
               <div><span className="limit-sheet-eyebrow">MODEL USAGE</span><h2>Limit model</h2></div>
@@ -558,17 +572,20 @@ export default function App() {
       )}
 
       {fileViewer && (
-        <div className="file-viewer-backdrop" onClick={closeFileViewer}>
+        <div className={`file-viewer-backdrop${closing === "file" ? " is-closing" : ""}`} onClick={closeFileViewer}>
           <section className="file-viewer-sheet" style={{ height: `${fileSheetHeight}dvh` }} onClick={(event) => event.stopPropagation()}>
             <div className="file-viewer-toolbar"><button className="file-viewer-more" type="button" aria-label="Menu file" onClick={() => setFileMenuOpen((open) => !open)}>•••</button><span className="file-viewer-handle" role="slider" aria-label="Tarik ke bawah untuk menutup panel kode" aria-valuemin={45} aria-valuemax={96} aria-valuenow={Math.round(fileSheetHeight)} onPointerDown={handleFileDragStart} onPointerMove={handleFileDragMove} onPointerUp={handleFileDragEnd} onPointerCancel={handleFileDragEnd} /><strong className="file-viewer-top-name">{fileViewer.filename}</strong></div>
-            {fileMenuOpen && <div className="file-viewer-menu"><button type="button" onClick={copyFileCode}>Copy</button><button type="button" onClick={() => { const blob = new Blob([fileViewer.code], { type: "text/plain;charset=utf-8" }); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = fileViewer.filename; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); setFileMenuOpen(false); }}>Download</button>{fileViewer.language === "html" && <button type="button" onClick={() => { setFileViewer((current) => ({ ...current, view: current.view === "preview" ? "code" : "preview" })); setFileMenuOpen(false); }}>Preview</button>}</div>}
+            {fileMenuOpen && <div className="file-viewer-menu"><CopyButton text={fileViewer.code} /><button type="button" onClick={() => { const blob = new Blob([fileViewer.code], { type: "text/plain;charset=utf-8" }); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = fileViewer.filename; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); setFileMenuOpen(false); }}>Download</button>{fileViewer.language === "html" && <button type="button" onClick={() => { setFileViewer((current) => ({ ...current, view: current.view === "preview" ? "code" : "preview" })); setFileMenuOpen(false); }}>Preview</button>}</div>}
             {fileViewer.language === "html" && fileViewer.view !== "code" ? <iframe className="file-viewer-preview" title={fileViewer.filename + " preview"} sandbox="allow-scripts allow-forms" srcDoc={fileViewer.code} /> : <pre className="file-viewer-code"><code>{fileViewer.code}</code></pre>}
           </section>
         </div>
       )}
       <section ref={conversationRef} onClick={() => { if (modelOpen || toolsOpen) scheduleDropdown(() => { setModelOpen(false); setToolsOpen(false); }); }} onScroll={(event) => { const el = event.currentTarget; wasAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64; }} className={`conversation ${messages.length ? "has-messages" : "is-empty"}`}>
-        {messages.length === 0 ? <div className="welcome"><div className="welcome-symbol"><SparkMark /></div><h1>Selamat datang, Z Ell</h1><p className="welcome-greeting">Mau mengerjakan apa hari ini?</p></div> :
-          <div className="message-list">{messages.map((message, index) => <article className={message.role === "user" ? "user-message" : "assistant-message"} key={index}>{message.role === "assistant" ? <MessageContent content={message.content} onOpenFile={openFileViewer} /> : message.content}</article>)}{sending && <p className="connection-note">ZousiX sedang berpikir...</p>}</div>}
+        {messages.length === 0 ? <div className="welcome"><div className="welcome-symbol"><SparkMark /></div><h1>Selamat datang, Z Ell</h1><p className="welcome-greeting">Mau mengerjakan apa hari ini?</p>
+          <div className="zx-starters">{["Bantu perbaiki bug di kode saya", "Buatkan halaman HTML sederhana", "Jelaskan sebuah konsep dengan contoh"].map((text, i) => <button key={text} type="button" style={{ "--i": i }} onClick={() => { setPrompt(text); inputRef.current?.focus(); }}>{text}</button>)}</div></div> :
+          <div className="message-list">{messages.map((message, index) => message.role === "user"
+            ? <article className="user-message" key={activeConversationId + index}>{message.content}</article>
+            : <AssistantMessage key={activeConversationId + index} content={message.content} streaming={sending && index === messages.length - 1} onOpenFile={openFileViewer} />)}</div>}
       </section>
 
       <form
@@ -596,14 +613,14 @@ export default function App() {
           </button>
           {modelOpen && (
             <div className="model-popover" role="listbox" aria-label="Daftar model">
-              {["groq", "openrouter", "opencode"].map((providerId) => {
+              {[...new Set(availableModels.map((item) => item.provider))].map((providerId) => {
                 const providerModels = availableModels.filter((item) => item.provider === providerId);
                 const providerName = providerModels[0]?.providerName || ({ groq: "Groq", openrouter: "OpenRouter", opencode: "OpenCode Zen" }[providerId]);
                 return <div className="model-provider-group" key={providerId}>
-                  <div className="model-provider-heading">{providerName}<span>{providerModels.length}</span></div>
-                  {providerModels.map((item) => <button key={item.key} type="button" role="option" aria-checked={item.key === model} className="model-option"
+                  <div className="model-provider-heading">{providerName}</div>
+                  {providerModels.map((item) => <button key={item.key} type="button" role="option" aria-selected={item.key === selectedModel?.key} aria-checked={item.key === selectedModel?.key} className="model-option"
                     onClick={() => { setModel(item.key); localStorage.setItem(MODEL_STORAGE_KEY, item.key); setModelOpen(false); }}>
-                    <span>{item.name}</span>{item.key === model && <CheckIcon />}
+                    <span className="zx-model-text"><strong>{item.name}</strong><small>{item.contextLimit ? `Konteks ${formatTokenCount(item.contextLimit)}` : providerName}</small></span>{item.key === selectedModel?.key && <CheckIcon />}
                   </button>)}
                   {!providerModels.length && <div className="model-provider-empty">{providerId === "opencode" ? "Model gratis hanya tersedia di aplikasi OpenCode" : providerId === "openrouter" ? "Tidak ada model gratis yang tersedia" : "Tidak ada model tersedia"}</div>}
                 </div>;
