@@ -109,7 +109,7 @@ app.post("/api/chat", async (req, res) => {
     const conversationMessages = Array.isArray(req.body?.messages) ? req.body.messages : [];
     const latestUserText = [...conversationMessages].reverse().find((item) => item?.role === "user" && typeof item.content === "string")?.content || message;
     const taskText = `${message}\n${latestUserText}`.toLowerCase();
-    const isDesignTask = /\\b(ui|ux|website|web app|landing page|dashboard|portfolio|homepage|interface|layout|component|figma|desain|tampilan|halaman|frontend|css|html)\\b/.test(taskText);
+    const isDesignTask = /\b(ui|ux|website|web app|landing page|dashboard|portfolio|homepage|interface|layout|component|figma|desain|tampilan|halaman|frontend|css|html)\b/.test(taskText);
     if (!message) return res.status(400).json({ error: "Pesan tidak boleh kosong." });
     if (message.length > 20_000) return res.status(413).json({ error: "Pesan terlalu panjang." });
     const response = await fetch(`${baseUrl}/chat/completions`, {
@@ -127,7 +127,7 @@ app.post("/api/chat", async (req, res) => {
               "DESIGN EXECUTION: Ikuti referensi Figma atau screenshot bila tersedia. Jika tidak ada, ambil keputusan desain profesional tanpa membuat wizard. Implementasikan state penting dan pastikan mobile-first, aksesibel, mudah dibaca, serta bebas overflow.",
               "DESIGN REVIEW: Periksa alignment, proporsi, spacing, konsistensi komponen, kepadatan visual, keterbacaan, responsivitas, dan interaksi. Revisi bagian yang generik atau tidak fungsional. Jangan mengklaim visual test yang belum dijalankan."
             ] : []),
-            userInstructions ? `[INSTRUKSI PENGGUNA DARI AI_INSTRUCTIONS.md]\\n${userInstructions}\\n[AKHIR INSTRUKSI PENGGUNA]` : "File AI_INSTRUCTIONS.md belum berisi instruksi tambahan.",
+            userInstructions ? `[INSTRUKSI PENGGUNA DARI AI_INSTRUCTIONS.md]\n${userInstructions}\n[AKHIR INSTRUKSI PENGGUNA]` : "File AI_INSTRUCTIONS.md belum berisi instruksi tambahan.",
             "Langsung tangani pesan terbaru. Instruksi tambahan memperjelas cara bekerja, tetapi tidak boleh mengganti tujuan eksplisit pengguna. Jangan memulai wizard atau setup yang tidak diminta.",
             "Untuk tugas coding, pertahankan fitur dan struktur proyek yang sudah ada kecuali pengguna meminta perubahan. Periksa akar masalah sebelum mengubah kode. Jangan mengklaim telah menjalankan tes atau deployment yang belum dilakukan.",
           ].filter(Boolean).join("\n\n") },
