@@ -63,7 +63,7 @@ button:focus-visible { outline: 2px solid #c6ad83; outline-offset: 3px; }
   padding: 8px 10px; border: 0; border-radius: 12px; color: #e8e6df;
   background: transparent; text-align: left; cursor: pointer; font-size: 16px;
   opacity: 0; animation: sidebar-item-in .34s cubic-bezier(.2,.8,.2,1) both;
-  animation-delay: calc(var(--item-index) * 60ms + 120ms);
+  animation-delay: calc(var(--item-index) * 90ms + 120ms);
 }
 .sidebar-item svg { width: 25px; height: 25px; flex: 0 0 25px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 .sidebar-item:active { background: rgba(255,255,255,.07); }
@@ -402,16 +402,8 @@ html, body, #root { height: 100%; overflow: hidden; }
 }
 .file-viewer-handle::before { content:"";position:absolute;inset:-12px -22px; }
 .file-viewer-sheet { min-height:45dvh;max-height:96dvh; }
-.skills-intro { margin:-9px 0 20px;color:#aab5c3;font-size:13px;line-height:1.6; }
-.skills-list { display:flex;flex-direction:column;gap:9px; }
-.skill-option { display:flex;align-items:center;gap:13px;width:100%;padding:13px;border:1px solid #35465d;border-radius:15px;color:#eee8dd;background:#1b2b42;text-align:left;cursor:pointer; }
-.skill-option.is-active { border-color:#b6a17e;background:#263950; }
-.skill-option > span:last-child { display:flex;min-width:0;flex-direction:column;gap:4px; }
-.skill-option strong { font-size:13px;font-weight:600; }
-.skill-option small { color:#aab5c3;font-size:11px;line-height:1.45; }
 .skill-check { display:grid;place-items:center;width:28px;height:28px;flex:none;border:1px solid #52627a;border-radius:9px;color:#e9dfcc;font-size:18px; }
 .skill-check svg { width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round; }
-.skill-option.is-active .skill-check { border-color:#d8c8a9;background:#5a4e3a; }
 @media (max-width:700px) {
   .topbar { left:18px;right:18px; }
   .conversation.has-messages { padding-top:92px; }
@@ -507,15 +499,6 @@ html, body, #root { height: 100%; overflow: hidden; }
 }
 .sidebar-layer { z-index: 10000 !important; }
 .settings-layer { z-index: 10010 !important; }
-.skill-import { display:flex;flex-direction:column;gap:9px;margin-top:22px;padding-top:18px;border-top:1px solid #35465d; }
-.skill-import label { color:#d8c8a9;font-size:12px;font-weight:600; }
-.skill-import input { width:100%;min-width:0;padding:12px 13px;border:1px solid #40516a;border-radius:12px;outline:none;color:#f3eee4;background:#101d30;font:inherit;font-size:12px; }
-.skill-import input:focus { border-color:#c6ad83; }
-.skill-import button { min-height:42px;border:0;border-radius:12px;color:#17243a;background:#e9dfcc;font-size:13px;font-weight:600; }
-.skill-import button:disabled { opacity:.55; }
-.skill-error { margin:0;color:#f0a49b;font-size:12px;line-height:1.5; }
-
-
 /* Markdown formatting in assistant messages */
 .markdown-body { display:block;min-width:0; }
 .markdown-body p { margin:0 0 13px; }
@@ -612,8 +595,6 @@ html, body, #root { height: 100%; overflow: hidden; }
 .file-viewer-sheet { height:min(92dvh,960px); }
 
 
-.skill-auto-label { margin-left:auto;flex:none;color:#d8c8a9;font-size:9px;font-weight:700;letter-spacing:.6px; }
-.skill-option { cursor:default; }
 .file-generation-progress { display:flex;flex-direction:column;gap:7px;padding:10px 2px 12px;border-bottom:1px solid #2b3c53; }
 .file-generation-progress-label { display:flex;align-items:center;justify-content:space-between;color:#dce2e9;font-size:11px; }
 .file-generation-progress-label strong { color:#d8c8a9;font-size:10px; }
@@ -707,7 +688,7 @@ html, body, #root { height: 100%; overflow: hidden; }
 }
 
 
-/* Shared dropdown behavior: 60ms entrance, frosted fixed header, touch-friendly sheet handles. */
+/* Shared dropdown behavior: 90ms entrance, frosted fixed header, touch-friendly sheet handles. */
 .topbar.is-dropdown-open {
   background: rgba(10,17,29,.62) !important;
   -webkit-backdrop-filter: blur(18px) saturate(135%) !important;
@@ -754,7 +735,7 @@ html, body, #root { height: 100%; overflow: hidden; }
 .file-viewer-backdrop { z-index:20 !important; }
 .file-viewer-sheet {
   height:min(54dvh,560px);
-  animation:file-sheet-in .34s cubic-bezier(.22,1,.36,1) 60ms both;
+  animation:file-sheet-in .34s cubic-bezier(.22,1,.36,1) 90ms both;
   transition:height .22s cubic-bezier(.2,.8,.2,1);
 }
 .file-viewer-handle { touch-action:none; }
@@ -765,8 +746,8 @@ html, body, #root { height: 100%; overflow: hidden; }
 }
 
 
-/* Unified interaction rhythm: every transient surface waits 75ms before moving. */
-:root { --ui-motion-delay: 75ms; }
+/* Unified interaction rhythm: every transient surface waits 90ms before moving. */
+:root { --ui-motion-delay: 90ms; }
 .sidebar-layer,
 .sidebar-panel,
 .sidebar-item,
