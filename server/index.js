@@ -123,7 +123,7 @@ async function getCatalog(providerId) {
       // This Groq model requires separate organization terms acceptance.
       .filter((item) => !(providerId === "groq" && item.id === "canopylabs/orpheus-arabic-saudi"))
       .filter((item) => item.active !== false)
-      .map((item) => ({ id: item.id, name: item.name || item.id }));
+      .map((item) => ({ id: item.id, name: item.name || item.id, contextLimit: Number(item.context_length || item.context_window || item.top_provider?.context_length || 0) || null, maxOutput: Number(item.top_provider?.max_completion_tokens || item.max_completion_tokens || 0) || null }));
     if (providerId === "openrouter") {
       return [{ id: "openrouter/free", name: "Auto Router (Free)" }, ...usable.filter((item) => item.id !== "openrouter/free")];
     }
