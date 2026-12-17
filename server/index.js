@@ -151,7 +151,7 @@ app.post("/api/chat", async (req, res) => {
     const conversationMessages = Array.isArray(req.body?.messages) ? req.body.messages : [];
     const latestUserText = [...conversationMessages].reverse().find((item) => item?.role === "user" && typeof item.content === "string")?.content || message;
     const taskText = `${message}\n${latestUserText}`.toLowerCase();
-    const isDesignTask = /\\b(ui|ux|website|web app|landing page|dashboard|portfolio|homepage|interface|layout|component|figma|desain|tampilan|halaman|frontend|css|html)\\b/.test(taskText);
+    const isDesignTask = /\b(ui|ux|website|web app|landing page|dashboard|portfolio|homepage|interface|layout|component|figma|desain|tampilan|halaman|frontend|css|html)\b/.test(taskText);
     if (!message) return res.status(400).json({ error: "Pesan tidak boleh kosong." });
     if (message.length > 20_000) return res.status(413).json({ error: "Pesan terlalu panjang." });
     const response = await fetch(`${baseUrl}/chat/completions`, {
