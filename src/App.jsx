@@ -154,12 +154,6 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuClosing, setMenuClosing] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
-  const [skillsOpen, setSkillsOpen] = useState(false);
-  const [activeSkills, setActiveSkills] = useState(() => { try { return JSON.parse(localStorage.getItem("zousix.activeSkills.v1") || "[]"); } catch { return []; } });
-  const [skillCatalog, setSkillCatalog] = useState([]);
-  const [skillUrl, setSkillUrl] = useState("");
-  const [skillLoading, setSkillLoading] = useState(false);
-  const [skillError, setSkillError] = useState("");
   const [availableModels, setAvailableModels] = useState(DEFAULT_MODELS);
   const [model, setModel] = useState(() => localStorage.getItem(MODEL_STORAGE_KEY) || "");
   const [baseUrl, setBaseUrl] = useState("https://bansos.gratis/v1");
@@ -343,7 +337,7 @@ export default function App() {
   function startNewChat() { setActiveConversationId(""); setMessages([]); setPrompt(""); setToolsOpen(false); setModelOpen(false); setFocused(false); }
   function scheduleDropdown(action) {
     window.clearTimeout(dropdownTimerRef.current);
-    dropdownTimerRef.current = window.setTimeout(action, 75);
+    dropdownTimerRef.current = window.setTimeout(action, 90);
   }
   function openFileViewer(file) {
     scheduleDropdown(() => { setFileViewer({ ...file, view: file.view || "code" }); setFileMenuOpen(false); setFileSheetHeight(54); });
@@ -440,41 +434,6 @@ export default function App() {
       setModel(saved && catalog.some((item) => item.key === saved) ? saved : (catalog[0]?.key || ""));
     }).catch(() => {});
   }, []);
-
-  useEffect(() => {
-    fetch(`${API_BASE}/api/skills`).then((r) => r.ok ? r.json() : null).then((data) => {
-      if (Array.isArray(data?.skills)) { setSkillCatalog(data.skills); setActiveSkills(data.skills.map((skill) => skill.id)); }
-    }).catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    localStorage.setItem("zousix.activeSkills.v1", JSON.stringify(activeSkills));
-  }, [activeSkills]);
-
-  async function installSkill(event) {
-    event.preventDefault();
-    const url = skillUrl.trim();
-    if (!url || skillLoading) return;
-    setSkillLoading(true);
-    setSkillError("");
-    try {
-      const response = await fetch(`${API_BASE}/api/skills/import`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url })
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || "Skill gagal dipasang.");
-      setSkillCatalog((items) => [...items.filter((item) => item.id !== data.skill.id), data.skill]);
-      setActiveSkills((items) => items.includes(data.skill.id) ? items : [...items, data.skill.id]);
-      setSkillUrl("");
-    } catch (error) {
-      setSkillError(error.message || "Tidak dapat memasang skill.");
-    } finally {
-      setSkillLoading(false);
-    }
-  }
-
   function closeSidebar() { setMenuClosing(true); }
   async function testConnection() {
     setTestState("loading"); setTestMessage("");
@@ -503,7 +462,7 @@ export default function App() {
     try {
       const response = await fetch(`${API_BASE}/api/chat`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: content, provider: selectedModel?.provider, model: selectedModel?.id, messages: history, skills: activeSkills, isFirstReply: history.length === 1 })
+        body: JSON.stringify({ message: content, provider: selectedModel?.provider, model: selectedModel?.id, messages: history, isFirstReply: history.length === 1 })
       });
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
@@ -598,39 +557,12 @@ export default function App() {
             <nav className="sidebar-sections" aria-label="Navigasi utama">
               <button className="sidebar-item" style={{ "--item-index": 0 }} type="button" onClick={() => { startNewChat(); closeSidebar(); }}><SidebarIcon type="chat" /><span>Chat baru</span></button>
               <button className="sidebar-item" style={{ "--item-index": 1 }} type="button" onClick={closeSidebar}><SidebarIcon type="code" /><span>Code</span></button>
-              <button className="sidebar-item" style={{ "--item-index": 2 }} type="button" onClick={() => { closeSidebar(); setSkillsOpen(true); }}><SidebarIcon type="skills" /><span>Skills</span></button>
             </nav>
             <div className="sidebar-conversations"><div className="sidebar-conversations-heading">Percakapan</div>{conversations.length ? conversations.map((chat) => <button key={chat.id} type="button" className={"sidebar-conversation" + (chat.id === activeConversationId ? " is-active" : "")} onClick={() => openConversation(chat)}><span>{chat.title || "Percakapan baru"}</span></button>) : <p className="sidebar-empty">Belum ada percakapan</p>}</div>
             <button className="sidebar-profile" type="button" aria-label="Profil pengguna" onClick={closeSidebar}><span className="profile-avatar">E</span></button>
           </aside>
         </div>
       )}
-
-      {skillsOpen && (
-        <div className="settings-layer" onClick={() => setSkillsOpen(false)}>
-          <section className="settings-panel skills-panel" onClick={(event) => event.stopPropagation()}>
-            <div className="settings-header"><div><span className="settings-eyebrow">WORKSPACE</span><h2>Skills</h2></div><button className="settings-close" onClick={() => setSkillsOpen(false)} aria-label="Tutup">×</button></div>
-            <p className="skills-intro">Skill tersimpan sebagai referensi. ZousiX hanya memakai panduan yang relevan dengan permintaanmu.</p>
-            <div className="skills-list">
-              {skillCatalog.map((skill) => (
-                <div key={skill.id} className="skill-option is-active">
-                  <span className="skill-check"><CheckIcon /></span>
-                  <span><strong>{skill.name}</strong><small>{skill.description || skill.source || "Skill lokal"}</small></span>
-                  <span className="skill-auto-label">REFERENSI</span>
-                </div>
-              ))}
-              {!skillCatalog.length && <p className="sidebar-empty">Memuat daftar skill...</p>}
-            </div>
-            <form className="skill-import" onSubmit={installSkill}>
-              <label htmlFor="skill-url">Pasang skill dari URL GitHub</label>
-              <input id="skill-url" type="url" value={skillUrl} onChange={(event) => setSkillUrl(event.target.value)} placeholder="https://github.com/user/repo/tree/main/skills/nama-skill" />
-              <button type="submit" disabled={!skillUrl.trim() || skillLoading}>{skillLoading ? "Memasang..." : "Pasang skill"}</button>
-              {skillError && <p className="skill-error">{skillError}</p>}
-            </form>
-          </section>
-        </div>
-      )}
-
 
       {fileViewer && (
         <div className="file-viewer-backdrop" onClick={closeFileViewer}>
@@ -642,7 +574,7 @@ export default function App() {
         </div>
       )}
       <section ref={conversationRef} onScroll={(event) => { const el = event.currentTarget; wasAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64; }} className={`conversation ${messages.length ? "has-messages" : "is-empty"}`}>
-        {messages.length === 0 ? <div className="welcome"><div className="welcome-symbol"><SparkMark /></div><span className="welcome-skills-loaded">✦ Skills loaded</span><h1>Selamat datang, Z Ell</h1><p className="welcome-greeting">Mau mengerjakan apa hari ini?</p></div> :
+        {messages.length === 0 ? <div className="welcome"><div className="welcome-symbol"><SparkMark /></div><h1>Selamat datang, Z Ell</h1><p className="welcome-greeting">Mau mengerjakan apa hari ini?</p></div> :
           <div className="message-list">{messages.map((message, index) => <article className={message.role === "user" ? "user-message" : "assistant-message"} key={index}>{message.role === "assistant" ? <MessageContent content={message.content} onOpenFile={openFileViewer} /> : message.content}</article>)}{sending && <p className="connection-note">ZousiX sedang berpikir...</p>}</div>}
       </section>
 
