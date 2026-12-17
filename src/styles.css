@@ -624,7 +624,7 @@ html, body, #root { height: 100%; overflow: hidden; }
 
 /* Refined code sheet: minimal top rail and delayed upward entrance. */
 .file-viewer-backdrop { z-index:10020 !important; }
-.file-viewer-sheet { padding-top:7px;animation:file-sheet-in .34s cubic-bezier(.22,1,.36,1) 60ms both; }
+.file-viewer-sheet { padding-top:7px;animation:file-sheet-in .34s cubic-bezier(.22,1,.36,1) both; }
 .file-viewer-toolbar { display:grid;grid-template-columns:38px 1fr minmax(80px,auto);align-items:center;justify-content:stretch;gap:12px;min-height:42px; }
 .file-viewer-handle { position:relative;left:auto;top:auto;justify-self:center;grid-column:2;grid-row:1;width:48px;height:5px;background:#f2f3f5;border-radius:99px;transform:none; }
 .file-viewer-more { grid-column:1;grid-row:1;width:34px;height:34px;border-radius:10px;color:#f0eee8;background:transparent;font-size:18px;letter-spacing:1px; }
@@ -719,7 +719,7 @@ html, body, #root { height: 100%; overflow: hidden; }
   height: min(54dvh,560px);
   min-height: 0;
   padding: 9px 18px max(20px,env(safe-area-inset-bottom));
-  animation: limit-sheet-enter .28s cubic-bezier(.22,1,.36,1) 60ms both;
+  animation: limit-sheet-enter .28s cubic-bezier(.22,1,.36,1) both;
   transition: height .22s cubic-bezier(.2,.8,.2,1);
   border-radius: 23px 23px 0 0;
   background: #17263c;
