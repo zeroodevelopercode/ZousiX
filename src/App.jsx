@@ -343,7 +343,7 @@ export default function App() {
   function startNewChat() { setActiveConversationId(""); setMessages([]); setPrompt(""); setToolsOpen(false); setModelOpen(false); setFocused(false); }
   function scheduleDropdown(action) {
     window.clearTimeout(dropdownTimerRef.current);
-    dropdownTimerRef.current = window.setTimeout(action, 60);
+    dropdownTimerRef.current = window.setTimeout(action, 75);
   }
   function openFileViewer(file) {
     scheduleDropdown(() => { setFileViewer({ ...file, view: file.view || "code" }); setFileMenuOpen(false); setFileSheetHeight(54); });
