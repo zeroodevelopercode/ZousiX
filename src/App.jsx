@@ -3,12 +3,6 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 const API_BASE = import.meta.env.VITE_API_URL || "";
 const DEFAULT_MODELS = [];
 const MODEL_STORAGE_KEY = "zousix.selectedModel.v1";
-const SKILLS = [
-  { id: "coding", name: "Coding", detail: "Membuat dan menyusun kode yang rapi." },
-  { id: "debugging", name: "Debugging", detail: "Menelusuri penyebab error dan memperbaikinya." },
-  { id: "writing", name: "Writing", detail: "Menyusun tulisan yang jelas dan terstruktur." },
-  { id: "analysis", name: "Analysis", detail: "Menganalisis masalah secara bertahap." }
-];
 
 function MenuIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h11M4 17h16" /></svg>; }
 function GhostIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V10a7 7 0 0 1 14 0v9l-3-2-4 2-4-2-3 2Z" /><path d="M9 10h.01M15 10h.01" /></svg>; }
