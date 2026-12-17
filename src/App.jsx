@@ -546,13 +546,13 @@ export default function App() {
         <div className="settings-layer" onClick={() => setSkillsOpen(false)}>
           <section className="settings-panel skills-panel" onClick={(event) => event.stopPropagation()}>
             <div className="settings-header"><div><span className="settings-eyebrow">WORKSPACE</span><h2>Skills</h2></div><button className="settings-close" onClick={() => setSkillsOpen(false)} aria-label="Tutup">×</button></div>
-            <p className="skills-intro">Semua skill yang terpasang langsung dibaca dan diterapkan otomatis di setiap percakapan. Tidak perlu mengaktifkan satu per satu.</p>
+            <p className="skills-intro">Skill tersimpan sebagai referensi. ZousiX hanya memakai panduan yang relevan dengan permintaanmu.</p>
             <div className="skills-list">
               {skillCatalog.map((skill) => (
                 <div key={skill.id} className="skill-option is-active">
                   <span className="skill-check"><CheckIcon /></span>
                   <span><strong>{skill.name}</strong><small>{skill.description || skill.source || "Skill lokal"}</small></span>
-                  <span className="skill-auto-label">OTOMATIS</span>
+                  <span className="skill-auto-label">REFERENSI</span>
                 </div>
               ))}
               {!skillCatalog.length && <p className="sidebar-empty">Memuat daftar skill...</p>}
