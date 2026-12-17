@@ -402,8 +402,6 @@ html, body, #root { height: 100%; overflow: hidden; }
 }
 .file-viewer-handle::before { content:"";position:absolute;inset:-12px -22px; }
 .file-viewer-sheet { min-height:45dvh;max-height:96dvh; }
-.skill-check { display:grid;place-items:center;width:28px;height:28px;flex:none;border:1px solid #52627a;border-radius:9px;color:#e9dfcc;font-size:18px; }
-.skill-check svg { width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round; }
 @media (max-width:700px) {
   .topbar { left:18px;right:18px; }
   .conversation.has-messages { padding-top:92px; }
