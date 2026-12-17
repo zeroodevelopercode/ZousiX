@@ -168,6 +168,7 @@ export default function App() {
   const [testState, setTestState] = useState("idle");
   const [testMessage, setTestMessage] = useState("");
   const [sending, setSending] = useState(false);
+  const [limitOpen, setLimitOpen] = useState(false);
   const [fileViewer, setFileViewer] = useState(null);
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const [fileSheetHeight, setFileSheetHeight] = useState(88);
@@ -218,6 +219,11 @@ export default function App() {
   const selectedModel = availableModels.find((item) => item.key === model) || availableModels[0] || null;
   const activeTitle = activeConversation?.title || makeChatTitle(messages.find((item) => item.role === "user")?.content);
   const indicatorMode = prompt.trim() ? "typing" : sending ? "thinking" : activeConversationId && messages.some((item) => item.role === "assistant") ? "saved" : "idle";
+  const modelContextLimit = Number(selectedModel?.contextLimit || 0);
+  const estimatedContextUsed = Math.ceil(messages.reduce((total, item) => total + String(item.content || "").length, 0) / 4);
+  const estimatedContextRemaining = modelContextLimit ? Math.max(0, modelContextLimit - estimatedContextUsed) : null;
+  const contextPercent = modelContextLimit ? Math.max(0, Math.min(100, Math.round((estimatedContextRemaining / modelContextLimit) * 100))) : null;
+  const formatTokenCount = (value) => value == null ? "Tidak tersedia" : new Intl.NumberFormat("id-ID").format(value) + " token";
 
   useEffect(() => {
     if (!fileViewer || !sending) return;
@@ -522,8 +528,34 @@ export default function App() {
       <header className={`topbar${menuOpen ? " is-sidebar-open" : ""}${fileViewer ? " is-file-viewer-open" : ""}`}>
         <button className="icon-button menu-button" type="button" aria-label="Buka sidebar" aria-expanded={menuOpen} onClick={() => { setMenuClosing(false); setMenuOpen(true); }}><MenuIcon /></button>
         <div className={`conversation-indicator is-${indicatorMode}`} aria-live="polite">{indicatorMode === "typing" ? <ActivityDots /> : indicatorMode === "saved" ? <span className="indicator-title">{activeTitle}</span> : <span className="indicator-avatar"><SparkMark /></span>}</div>
-        <button className="icon-button ghost-button" type="button" aria-label="Pembicaraan baru" title="Pembicaraan baru" onClick={startNewChat}><GhostIcon /></button>
+        <button className="limit-indicator-button" type="button" aria-label="Lihat sisa limit model" aria-expanded={limitOpen} onClick={() => setLimitOpen((open) => !open)}><span className="limit-indicator-number">{contextPercent == null ? "—" : `${contextPercent}%`}</span><span className="limit-indicator-track"><i style={{ width: `${contextPercent ?? 0}%` }} /></span></button>
       </header>
+
+      {limitOpen && (
+        <div className="limit-sheet-backdrop" onClick={() => setLimitOpen(false)}>
+          <section className="limit-sheet" role="dialog" aria-modal="true" aria-label="Informasi limit model" onClick={(event) => event.stopPropagation()}>
+            <div className="limit-sheet-handle" />
+            <div className="limit-sheet-heading">
+              <div><span className="limit-sheet-eyebrow">MODEL USAGE</span><h2>Limit model</h2></div>
+              <button className="settings-close" type="button" aria-label="Tutup" onClick={() => setLimitOpen(false)}>×</button>
+            </div>
+            <div className="limit-model-name">{selectedModel?.name || "Belum ada model"}<span>{selectedModel?.providerName || "Provider tidak diketahui"}</span></div>
+            <div className="limit-ring-wrap">
+              <div className="limit-ring" style={{ "--limit-progress": `${contextPercent ?? 0}%` }}>
+                <div><strong>{contextPercent == null ? "—" : `${contextPercent}%`}</strong><span>tersisa</span></div>
+              </div>
+              <div className="limit-ring-caption">Perkiraan sisa konteks percakapan</div>
+            </div>
+            <div className="limit-stats">
+              <div><span>Sisa limit model</span><strong>{formatTokenCount(estimatedContextRemaining)}</strong></div>
+              <div><span>Limit tersedia</span><strong>{formatTokenCount(modelContextLimit || null)}</strong></div>
+              <div><span>Perkiraan terpakai</span><strong>{formatTokenCount(modelContextLimit ? estimatedContextUsed : null)}</strong></div>
+              <div><span>Maks. output</span><strong>{formatTokenCount(selectedModel?.maxOutput || null)}</strong></div>
+            </div>
+            <p className="limit-sheet-note">Angka ini menunjukkan perkiraan kapasitas konteks model, bukan sisa kuota request atau rate limit provider. Pemakaian dihitung dari teks percakapan dan dapat berbeda dari hitungan token asli.</p>
+          </section>
+        </div>
+      )}
 
       {menuOpen && (
         <div className={`sidebar-layer ${menuClosing ? "is-closing" : ""}`} onClick={closeSidebar}>
