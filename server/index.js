@@ -201,13 +201,28 @@ app.post("/api/chat", async (req, res) => {
     // an installation wizard that hijacks ordinary UI requests, so keep it out of chat context.
     // Other imported skills remain available as task guidance.
     const installedSkills = await readInstalledSkills();
-    const selectedSkills = [
-      ...builtInSkills,
-      ...installedSkills.filter((skill) =>
-        !/^core instructions$/i.test(String(skill.name || "").trim()) &&
-        !/#\s*antislop\b/i.test(String(skill.instructions || ""))
-      )
-    ];
+    const requestedSkills = Array.isArray(req.body?.skills) ? req.body.skills.map(String) : [];
+    const conversationMessages = Array.isArray(req.body?.messages) ? req.body.messages : [];
+    const latestUserText = [...conversationMessages].reverse().find((item) => item?.role === "user" && typeof item.content === "string")?.content || message;
+    const taskText = `${message}\n${latestUserText}`.toLowerCase();
+    const isDesignTask = /\\b(ui|ux|website|web app|landing page|dashboard|portfolio|homepage|interface|layout|component|figma|desain|desain|tampilan|halaman|frontend|css|html)\\b/.test(taskText);
+    const safeImportedSkills = installedSkills.filter((skill) =>
+      !/^core instructions$/i.test(String(skill.name || "").trim()) &&
+      !/#\\s*antislop\\b/i.test(String(skill.instructions || ""))
+    );
+    const activeImportedSkills = safeImportedSkills.filter((skill) => requestedSkills.includes(String(skill.id)));
+    const designSkills = activeImportedSkills.filter((skill) =>
+      /figma|design|ui.?ux|interface|visual|frontend/i.test(`${skill.name || ""} ${skill.description || ""} ${skill.source || ""} ${skill.instructions || ""}`)
+    );
+    const relevantImportedSkills = isDesignTask && designSkills.length
+      ? designSkills
+      : activeImportedSkills.filter((skill) => {
+          const descriptor = `${skill.name || ""} ${skill.description || ""}`.toLowerCase();
+          return isDesignTask
+            ? /design|figma|frontend|coding|accessibility/i.test(descriptor)
+            : /coding|debug|analysis|writing/i.test(descriptor);
+        }).slice(0, 4);
+    const selectedSkills = [...builtInSkills, ...relevantImportedSkills];
     if (!message) return res.status(400).json({ error: "Pesan tidak boleh kosong." });
     if (message.length > 20_000) return res.status(413).json({ error: "Pesan terlalu panjang." });
     const response = await fetch(`${baseUrl}/chat/completions`, {
@@ -220,6 +235,11 @@ app.post("/api/chat", async (req, res) => {
           { role: "system", content: [
             "Jawab dengan format Markdown yang jelas. Jika pengguna meminta dibuatkan file atau proyek kode, setiap file harus diberikan dalam blok kode terpisah dan nama file wajib dicantumkan pada info fence, contoh: ```html filename=\"index.html\". Jangan gunakan format nama file untuk contoh kode biasa yang bukan file hasil.",
             "Konteks percakapan sebelumnya adalah sumber utama kesinambungan proyek. Lanjutkan dari keputusan, file, hasil, dan langkah terakhir yang sudah dibahas. Jangan mengulang pekerjaan yang sudah selesai kecuali diminta.",
+            ...(isDesignTask ? [
+              "DESIGN QUALITY GATE: Untuk tugas UI/UX, website, halaman, atau komponen visual, prioritaskan skill desain aktif yang relevan dan terapkan instruksinya secara nyata. Sebelum menulis kode, tentukan satu arah visual yang koheren berdasarkan tujuan dan konteks; tetapkan hierarki informasi, grid, spacing, tipografi, palet terbatas, radius, elevasi, dan perilaku responsif. Jangan menumpuk card, gradient, border, badge, dekorasi, ikon, atau animasi tanpa fungsi. Hindari template generik dan pola AI-slop. Gunakan komposisi yang sengaja dirancang, konsisten, mudah dibaca, dan sesuai platform.",
+              "DESIGN EXECUTION: Jika referensi Figma atau screenshot tersedia, prioritaskan struktur, proporsi, spacing, dan visual yang terlihat pada referensi. Jika tidak tersedia, buat keputusan desain profesional tanpa membuat wizard atau meminta detail yang tidak esensial. Implementasikan semua state penting (default, hover/focus, active, loading, empty, error) bila relevan. Pastikan mobile-first, aksesibel, kontras memadai, dan tidak ada overflow.",
+              "DESIGN REVIEW: Sebelum mengirim hasil, lakukan pemeriksaan internal terhadap hierarki visual, alignment, konsistensi spacing, kepadatan, keterbacaan, responsivitas, interaksi, dan kebutuhan pengguna. Revisi bagian yang terasa generik, berlebihan, tidak konsisten, atau tidak fungsional. Jangan mengklaim sudah menjalankan browser visual test jika belum."
+            ] : []),
             "Skill tambahan hanyalah referensi opsional. Gunakan hanya teknik yang relevan dengan tugas saat ini; jangan jalankan wizard, instalasi, audit, atau workflow internal skill kecuali pengguna memintanya secara eksplisit.",
             "Langsung tangani pesan terbaru pengguna. Jangan menambahkan salam pembuka wajib, label Skills loaded, atau ajakan generik sebelum menjawab tugas.",
             "Jangan mengaku sudah membaca atau memasang skill yang tidak tercantum dalam konteks. Skill yang tercantum memang terpasang; gunakan instruksinya secara diam-diam dan fokus menyelesaikan permintaan pengguna.",
