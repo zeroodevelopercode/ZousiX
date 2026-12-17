@@ -1,5 +1,6 @@
 import "dotenv/config";
 import express from "express";
+import { watch } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import cors from "cors";
@@ -28,14 +29,56 @@ app.use("/api", rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: "draft
 
 
 const instructionsFile = path.join(process.cwd(), "AI_INSTRUCTIONS.md");
-async function readUserInstructions() {
+let userInstructionsCache = "";
+const systemPromptCache = new Map();
+
+async function reloadUserInstructions() {
   try {
     const content = await readFile(instructionsFile, "utf8");
-    return content.trim().slice(0, 120000);
+    userInstructionsCache = content.trim().slice(0, 120000);
   } catch (error) {
     if (error.code !== "ENOENT") console.warn("Tidak dapat membaca AI_INSTRUCTIONS.md:", error.message);
-    return "";
+    userInstructionsCache = "";
   }
+  systemPromptCache.clear();
+}
+
+// Muat instruksi sekali saat backend mulai, bukan membaca file pada setiap pesan.
+await reloadUserInstructions();
+
+// Tetap sinkron jika AI_INSTRUCTIONS.md diedit tanpa restart backend.
+try {
+  let reloadTimer;
+  watch(path.dirname(instructionsFile), (_event, filename) => {
+    if (filename && filename.toString() !== path.basename(instructionsFile)) return;
+    clearTimeout(reloadTimer);
+    reloadTimer = setTimeout(() => {
+      reloadUserInstructions().catch((error) => console.warn("Gagal memperbarui instruksi:", error.message));
+    }, 120);
+  });
+} catch (error) {
+  console.warn("Pemantauan AI_INSTRUCTIONS.md tidak aktif:", error.message);
+}
+
+function getSystemPrompt(isDesignTask) {
+  const cacheKey = isDesignTask ? "design" : "standard";
+  if (systemPromptCache.has(cacheKey)) return systemPromptCache.get(cacheKey);
+
+  const prompt = [
+    "Jawab dengan format Markdown yang jelas. Jika pengguna meminta dibuatkan file atau proyek kode, setiap file harus diberikan dalam blok kode terpisah dan nama file wajib dicantumkan pada info fence, contoh: ```html filename=\"index.html\". Jangan gunakan format nama file untuk contoh kode biasa yang bukan file hasil.",
+    "Konteks percakapan sebelumnya adalah sumber utama kesinambungan proyek. Lanjutkan dari keputusan, file, hasil, dan langkah terakhir yang sudah dibahas. Jangan mengulang pekerjaan yang sudah selesai kecuali diminta.",
+    ...(isDesignTask ? [
+      "DESIGN QUALITY: Rancang satu arah visual yang koheren sebelum menulis kode. Tetapkan hierarki informasi, grid, spacing, tipografi, palet warna terbatas, radius, elevasi, dan perilaku responsif. Hindari template generik, dekorasi tanpa fungsi, card berlebihan, gradient acak, dan AI-slop.",
+      "DESIGN EXECUTION: Ikuti referensi Figma atau screenshot bila tersedia. Jika tidak ada, ambil keputusan desain profesional tanpa membuat wizard. Implementasikan state penting dan pastikan mobile-first, aksesibel, mudah dibaca, serta bebas overflow.",
+      "DESIGN REVIEW: Periksa alignment, proporsi, spacing, konsistensi komponen, kepadatan visual, keterbacaan, responsivitas, dan interaksi. Revisi bagian yang generik atau tidak fungsional. Jangan mengklaim visual test yang belum dijalankan."
+    ] : []),
+    userInstructionsCache ? `[INSTRUKSI PENGGUNA DARI AI_INSTRUCTIONS.md]\n${userInstructionsCache}\n[AKHIR INSTRUKSI PENGGUNA]` : "File AI_INSTRUCTIONS.md belum berisi instruksi tambahan.",
+    "Langsung tangani pesan terbaru. Instruksi tambahan memperjelas cara bekerja, tetapi tidak boleh mengganti tujuan eksplisit pengguna. Jangan memulai wizard atau setup yang tidak diminta.",
+    "Untuk tugas coding, pertahankan fitur dan struktur proyek yang sudah ada kecuali pengguna meminta perubahan. Periksa akar masalah sebelum mengubah kode. Jangan mengklaim telah menjalankan tes atau deployment yang belum dilakukan."
+  ].filter(Boolean).join("\n\n");
+
+  systemPromptCache.set(cacheKey, prompt);
+  return prompt;
 }
 
 app.get("/health", (_req, res) => res.json({ ok: true, service: "zousix-api" }));
@@ -105,11 +148,10 @@ app.post("/api/chat", async (req, res) => {
   try {
     const { baseUrl, model, key } = getProviderSettings(req);
     const message = String(req.body?.message || "").trim();
-    const userInstructions = await readUserInstructions();
     const conversationMessages = Array.isArray(req.body?.messages) ? req.body.messages : [];
     const latestUserText = [...conversationMessages].reverse().find((item) => item?.role === "user" && typeof item.content === "string")?.content || message;
     const taskText = `${message}\n${latestUserText}`.toLowerCase();
-    const isDesignTask = /\b(ui|ux|website|web app|landing page|dashboard|portfolio|homepage|interface|layout|component|figma|desain|tampilan|halaman|frontend|css|html)\b/.test(taskText);
+    const isDesignTask = /\\b(ui|ux|website|web app|landing page|dashboard|portfolio|homepage|interface|layout|component|figma|desain|tampilan|halaman|frontend|css|html)\\b/.test(taskText);
     if (!message) return res.status(400).json({ error: "Pesan tidak boleh kosong." });
     if (message.length > 20_000) return res.status(413).json({ error: "Pesan terlalu panjang." });
     const response = await fetch(`${baseUrl}/chat/completions`, {
@@ -119,18 +161,7 @@ app.post("/api/chat", async (req, res) => {
         model,
         stream: true,
         messages: [
-          { role: "system", content: [
-            "Jawab dengan format Markdown yang jelas. Jika pengguna meminta dibuatkan file atau proyek kode, setiap file harus diberikan dalam blok kode terpisah dan nama file wajib dicantumkan pada info fence, contoh: ```html filename=\"index.html\". Jangan gunakan format nama file untuk contoh kode biasa yang bukan file hasil.",
-            "Konteks percakapan sebelumnya adalah sumber utama kesinambungan proyek. Lanjutkan dari keputusan, file, hasil, dan langkah terakhir yang sudah dibahas. Jangan mengulang pekerjaan yang sudah selesai kecuali diminta.",
-            ...(isDesignTask ? [
-              "DESIGN QUALITY: Rancang satu arah visual yang koheren sebelum menulis kode. Tetapkan hierarki informasi, grid, spacing, tipografi, palet warna terbatas, radius, elevasi, dan perilaku responsif. Hindari template generik, dekorasi tanpa fungsi, card berlebihan, gradient acak, dan AI-slop.",
-              "DESIGN EXECUTION: Ikuti referensi Figma atau screenshot bila tersedia. Jika tidak ada, ambil keputusan desain profesional tanpa membuat wizard. Implementasikan state penting dan pastikan mobile-first, aksesibel, mudah dibaca, serta bebas overflow.",
-              "DESIGN REVIEW: Periksa alignment, proporsi, spacing, konsistensi komponen, kepadatan visual, keterbacaan, responsivitas, dan interaksi. Revisi bagian yang generik atau tidak fungsional. Jangan mengklaim visual test yang belum dijalankan."
-            ] : []),
-            userInstructions ? `[INSTRUKSI PENGGUNA DARI AI_INSTRUCTIONS.md]\n${userInstructions}\n[AKHIR INSTRUKSI PENGGUNA]` : "File AI_INSTRUCTIONS.md belum berisi instruksi tambahan.",
-            "Langsung tangani pesan terbaru. Instruksi tambahan memperjelas cara bekerja, tetapi tidak boleh mengganti tujuan eksplisit pengguna. Jangan memulai wizard atau setup yang tidak diminta.",
-            "Untuk tugas coding, pertahankan fitur dan struktur proyek yang sudah ada kecuali pengguna meminta perubahan. Periksa akar masalah sebelum mengubah kode. Jangan mengklaim telah menjalankan tes atau deployment yang belum dilakukan.",
-          ].filter(Boolean).join("\n\n") },
+          { role: "system", content: getSystemPrompt(isDesignTask) },
           ...(Array.isArray(req.body?.messages) ? req.body.messages : [{ role: "user", content: message }])
             .filter((item) => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string" && item.content.trim())
             .slice(-40)
