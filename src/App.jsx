@@ -169,6 +169,9 @@ export default function App() {
   const [testMessage, setTestMessage] = useState("");
   const [sending, setSending] = useState(false);
   const [limitOpen, setLimitOpen] = useState(false);
+  const [limitSheetHeight, setLimitSheetHeight] = useState(54);
+  const limitDragRef = useRef(null);
+  const dropdownTimerRef = useRef(null);
   const [fileViewer, setFileViewer] = useState(null);
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const [fileSheetHeight, setFileSheetHeight] = useState(88);
@@ -338,6 +341,37 @@ export default function App() {
   }, [conversations, activeConversationId]);
 
   function startNewChat() { setActiveConversationId(""); setMessages([]); setPrompt(""); setToolsOpen(false); setModelOpen(false); setFocused(false); }
+  function scheduleDropdown(action) {
+    window.clearTimeout(dropdownTimerRef.current);
+    dropdownTimerRef.current = window.setTimeout(action, 60);
+  }
+  function openFileViewer(file) {
+    scheduleDropdown(() => { setFileViewer({ ...file, view: file.view || "code" }); setFileMenuOpen(false); setFileSheetHeight(54); });
+  }
+  function closeFileViewer() {
+    scheduleDropdown(() => { setFileViewer(null); setFileMenuOpen(false); setFileSheetHeight(88); });
+  }
+  function closeLimitSheet() { scheduleDropdown(() => setLimitOpen(false)); }
+  function handleLimitDragStart(event) {
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    limitDragRef.current = { y: event.clientY, height: limitSheetHeight, delta: 0 };
+  }
+  function handleLimitDragMove(event) {
+    if (!limitDragRef.current) return;
+    const delta = limitDragRef.current.y - event.clientY;
+    limitDragRef.current.delta = delta;
+    setLimitSheetHeight(Math.max(35, Math.min(88, limitDragRef.current.height + delta / Math.max(1, window.innerHeight) * 100)));
+  }
+  function handleLimitDragEnd() {
+    if (!limitDragRef.current) return;
+    const { delta } = limitDragRef.current;
+    limitDragRef.current = null;
+    if (delta < -95) { closeLimitSheet(); return; }
+    if (delta > 75) { setLimitSheetHeight(88); return; }
+    const stops = [42, 58, 88];
+    setLimitSheetHeight(stops.reduce((best, value) => Math.abs(value - limitSheetHeight) < Math.abs(best - limitSheetHeight) ? value : best, stops[0]));
+  }
   function handleFileDragStart(event) {
     event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -525,19 +559,19 @@ export default function App() {
 
   return (
     <main className="app-shell">
-      <header className={`topbar${menuOpen ? " is-sidebar-open" : ""}${fileViewer ? " is-file-viewer-open" : ""}`}>
+      <header className={`topbar${menuOpen ? " is-sidebar-open" : ""}${limitOpen || fileViewer ? " is-dropdown-open" : ""}`}>
         <button className="icon-button menu-button" type="button" aria-label="Buka sidebar" aria-expanded={menuOpen} onClick={() => { setMenuClosing(false); setMenuOpen(true); }}><MenuIcon /></button>
         <div className={`conversation-indicator is-${indicatorMode}`} aria-live="polite">{indicatorMode === "typing" ? <ActivityDots /> : indicatorMode === "saved" ? <span className="indicator-title">{activeTitle}</span> : <span className="indicator-avatar"><SparkMark /></span>}</div>
-        <button className="limit-indicator-button" type="button" aria-label="Lihat sisa limit model" aria-expanded={limitOpen} onClick={() => setLimitOpen((open) => !open)}><span className="limit-indicator-number">{contextPercent == null ? "—" : `${contextPercent}%`}</span><span className="limit-indicator-track"><i style={{ width: `${contextPercent ?? 0}%` }} /></span></button>
+        <button className="limit-indicator-button" type="button" aria-label="Lihat sisa limit model" aria-expanded={limitOpen} onClick={() => scheduleDropdown(() => setLimitOpen((open) => !open))}><span className="limit-indicator-number">{contextPercent == null ? "—" : `${contextPercent}%`}</span><span className="limit-indicator-track"><i style={{ width: `${contextPercent ?? 0}%` }} /></span></button>
       </header>
 
       {limitOpen && (
         <div className="limit-sheet-backdrop" onClick={() => setLimitOpen(false)}>
           <section className="limit-sheet" role="dialog" aria-modal="true" aria-label="Informasi limit model" onClick={(event) => event.stopPropagation()}>
-            <div className="limit-sheet-handle" />
+            <div className="limit-sheet-handle" role="slider" aria-label="Geser untuk mengubah ukuran panel limit" aria-valuemin={35} aria-valuemax={88} aria-valuenow={Math.round(limitSheetHeight)} onPointerDown={handleLimitDragStart} onPointerMove={handleLimitDragMove} onPointerUp={handleLimitDragEnd} onPointerCancel={handleLimitDragEnd} />
             <div className="limit-sheet-heading">
               <div><span className="limit-sheet-eyebrow">MODEL USAGE</span><h2>Limit model</h2></div>
-              <button className="settings-close" type="button" aria-label="Tutup" onClick={() => setLimitOpen(false)}>×</button>
+              <button className="settings-close" type="button" aria-label="Tutup" onClick={closeLimitSheet}>×</button>
             </div>
             <div className="limit-model-name">{selectedModel?.name || "Belum ada model"}<span>{selectedModel?.providerName || "Provider tidak diketahui"}</span></div>
             <div className="limit-ring-wrap">
@@ -601,7 +635,7 @@ export default function App() {
 
 
       {fileViewer && (
-        <div className="file-viewer-backdrop" onClick={() => { setFileViewer(null); setFileMenuOpen(false); }}>
+        <div className="file-viewer-backdrop" onClick={closeFileViewer}>
           <section className="file-viewer-sheet" style={{ height: `${fileSheetHeight}dvh` }} onClick={(event) => event.stopPropagation()}>
             <div className="file-viewer-toolbar"><button className="file-viewer-more" type="button" aria-label="Menu file" onClick={() => setFileMenuOpen((open) => !open)}>•••</button><span className="file-viewer-handle" role="slider" aria-label="Tarik ke bawah untuk menutup panel kode" aria-valuemin={45} aria-valuemax={96} aria-valuenow={Math.round(fileSheetHeight)} onPointerDown={handleFileDragStart} onPointerMove={handleFileDragMove} onPointerUp={handleFileDragEnd} onPointerCancel={handleFileDragEnd} /><strong className="file-viewer-top-name">{fileViewer.filename}</strong></div>
             {fileMenuOpen && <div className="file-viewer-menu"><button type="button" onClick={copyFileCode}>Copy</button><button type="button" onClick={() => { const blob = new Blob([fileViewer.code], { type: "text/plain;charset=utf-8" }); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = fileViewer.filename; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); setFileMenuOpen(false); }}>Download</button>{fileViewer.language === "html" && <button type="button" onClick={() => { setFileViewer((current) => ({ ...current, view: current.view === "preview" ? "code" : "preview" })); setFileMenuOpen(false); }}>Preview</button>}</div>}
@@ -611,7 +645,7 @@ export default function App() {
       )}
       <section ref={conversationRef} onScroll={(event) => { const el = event.currentTarget; wasAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64; }} className={`conversation ${messages.length ? "has-messages" : "is-empty"}`}>
         {messages.length === 0 ? <div className="welcome"><div className="welcome-symbol"><SparkMark /></div><span className="welcome-skills-loaded">✦ Skills loaded</span><h1>Selamat datang, Z Ell</h1><p className="welcome-greeting">Mau mengerjakan apa hari ini?</p></div> :
-          <div className="message-list">{messages.map((message, index) => <article className={message.role === "user" ? "user-message" : "assistant-message"} key={index}>{message.role === "assistant" ? <MessageContent content={message.content} onOpenFile={(file) => { setFileViewer({ ...file, view: "code" }); setFileMenuOpen(false); }} /> : message.content}</article>)}{sending && <p className="connection-note">ZousiX sedang berpikir...</p>}</div>}
+          <div className="message-list">{messages.map((message, index) => <article className={message.role === "user" ? "user-message" : "assistant-message"} key={index}>{message.role === "assistant" ? <MessageContent content={message.content} onOpenFile={openFileViewer} /> : message.content}</article>)}{sending && <p className="connection-note">ZousiX sedang berpikir...</p>}</div>}
       </section>
 
       <form
