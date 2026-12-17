@@ -763,3 +763,71 @@ html, body, #root { height: 100%; overflow: hidden; }
   .limit-ring-wrap { grid-template-columns:82px 1fr; }
   .limit-ring { width:76px;height:76px; }
 }
+
+
+/* Unified interaction rhythm: every transient surface waits 75ms before moving. */
+:root { --ui-motion-delay: 75ms; }
+.sidebar-layer,
+.sidebar-panel,
+.sidebar-item,
+.settings-layer,
+.settings-panel,
+.file-viewer-backdrop,
+.file-viewer-sheet,
+.limit-sheet-backdrop,
+.limit-sheet,
+.model-popover,
+.tools-popover {
+  animation-delay: var(--ui-motion-delay);
+}
+.sidebar-layer.is-closing,
+.sidebar-layer.is-closing .sidebar-panel {
+  animation-delay: var(--ui-motion-delay);
+}
+.composer-dock,
+.composer-input,
+.composer-plus-wrap,
+.composer-plus,
+.composer-send,
+.composer-model-wrap,
+.composer-model,
+.limit-indicator-button,
+.code-block-summary,
+.code-block-chevron,
+.file-viewer-sheet,
+.limit-sheet {
+  transition-delay: var(--ui-motion-delay);
+}
+.model-popover,
+.tools-popover,
+.file-viewer-menu,
+.code-block-body {
+  transform-origin: bottom center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-layer,
+  .sidebar-panel,
+  .sidebar-item,
+  .settings-layer,
+  .settings-panel,
+  .file-viewer-backdrop,
+  .file-viewer-sheet,
+  .limit-sheet-backdrop,
+  .limit-sheet,
+  .model-popover,
+  .tools-popover {
+    animation-delay: 0ms;
+  }
+  .composer-dock,
+  .composer-input,
+  .composer-plus-wrap,
+  .composer-plus,
+  .composer-send,
+  .composer-model-wrap,
+  .composer-model,
+  .limit-indicator-button,
+  .code-block-summary,
+  .code-block-chevron {
+    transition-delay: 0ms;
+  }
+}
