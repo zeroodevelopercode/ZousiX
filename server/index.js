@@ -35,7 +35,7 @@ const systemPromptCache = new Map();
 async function reloadUserInstructions() {
   try {
     const content = await readFile(instructionsFile, "utf8");
-    userInstructionsCache = content.trim().slice(0, 120000);
+    userInstructionsCache = content.trim().slice(0, 220000);
   } catch (error) {
     if (error.code !== "ENOENT") console.warn("Tidak dapat membaca AI_INSTRUCTIONS.md:", error.message);
     userInstructionsCache = "";
@@ -152,6 +152,9 @@ function findDesignViolations(text) {
   const hasProperParallax = /getBoundingClientRect\s*\(/.test(html) && /\+=\s*\([^)]*-\s*[^)]*\)\s*\*\s*0\.0?8/.test(html) && /requestAnimationFrame/.test(html) && /prefers-reduced-motion/.test(html);
   if (hasScrollParallax && !hasProperParallax) issues.push("parallax belum memakai progress seksi dari getBoundingClientRect + lerp rAF 0.08 + pengaman reduced-motion — lapisan warna/window.scrollY mentah dilarang");
   if (/<div class=\"[^\"]*(?:thumb|media|cover|visual)[^\"]*\"[^>]*>\s*[A-Za-z][^<]{0,60}\s*<\/div>/i.test(html)) issues.push("kotak berisi teks nama dipakai sebagai thumbnail — itu placeholder, bukan media");
+  if (/<img[^>]*>(?![\s\S]*?<\/img>)/i.test(html) && !/alt=\"[^\"]+"/i.test(html)) issues.push("ada media tanpa alt/aksesibilitas yang jelas — tambahkan alt yang bermakna");
+  if (/(?:emoji|🎨|🚀|⚙️|✨|🔥)/u.test(html)) issues.push("emoji dipakai sebagai ikon/struktural — pakai SVG");
+  if (/font-size\s*:\s*(?:[0-9]|1[01])(?:\.\d+)?px/i.test(html)) issues.push("ada teks di bawah 12px — naikan ke skala tipografi yang terbaca");
   if (/<img[^>]+src=\"(?:https?:)?\/\/(?!fonts\.googleapis)[^\"]+\"/i.test(html) && !/user|diberikan|upload/i.test(text)) issues.push("ada URL gambar eksternal yang tidak diberikan user — buat visual sendiri (SVG/CSS)");
   return [...new Set(issues)].slice(0, 8);
 }
@@ -211,7 +214,7 @@ app.get("/api/quota", (req, res) => {
 app.get("/api/instructions", async (_req, res) => {
   try {
     const content = await readFile(instructionsFile, "utf8");
-    const sections = content.split("\n").filter((line) => /^##\s+\d+\.\s+/.test(line)).map((line) => line.replace(/^##\s+/, "").trim()).slice(0, 8);
+    const sections = content.split("\n").filter((line) => /^##\s+\d+\.\s+/.test(line)).map((line) => line.replace(/^##\s+/, "").trim()).slice(0, 20);
     const hasMode = (name) => new RegExp(`\\*\\*${name}\\s*\\(`, "i").test(content);
     res.json({ sections, modes: ["LUX", "GLASS", "MINIMAL", "BOLD"].filter(hasMode), chars: content.length, updatedAt: new Date().toISOString() });
   } catch { res.json({ sections: [], modes: [], chars: 0, updatedAt: null }); }
