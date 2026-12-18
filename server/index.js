@@ -159,6 +159,14 @@ function findDesignViolations(text) {
   return [...new Set(issues)].slice(0, 8);
 }
 
+// Hanya pelanggaran yang membuat halaman RUSAK memicu perbaikan otomatis.
+// Pelanggaran gaya (kartu kembar, kurang media, dsb.) ditangani prompt/audit internal
+// model — menahan SELURUH jawaban streaming demi itu membuat generate terasa sangat lama.
+function fatalDesignViolations(text) {
+  return findDesignViolations(text).filter((issue) =>
+    /font-size root|base64|tidak ada media visual sama sekali/i.test(issue));
+}
+
 function buildRepairMessage(violations) {
   return [
     "[PERBAIKAN WAJIB — JANGAN DISEBUTKAN KE USER]",
@@ -310,37 +318,6 @@ app.post("/api/chat", async (req, res) => {
       res.write("data: [DONE]\n\n");
       res.end();
     };
-    const collectText = async (firstResponse) => {
-      if (!firstResponse?.headers.get("content-type")?.includes("text/event-stream")) return "";
-      const reader = firstResponse.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let text = "";
-      const consumeLine = (line) => {
-        const trimmed = line.trim();
-        if (!trimmed.startsWith("data:")) return;
-        const payload = trimmed.slice(5).trim();
-        if (!payload || payload === "[DONE]") return;
-        try {
-          const json = JSON.parse(payload);
-          const chunk = json.choices?.[0]?.delta?.content ?? json.choices?.[0]?.message?.content ?? "";
-          if (typeof chunk === "string") text += chunk;
-        } catch {}
-      };
-      try {
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split(/\r?\n/);
-          buffer = lines.pop() || "";
-          lines.forEach(consumeLine);
-        }
-        buffer += decoder.decode();
-        if (buffer) consumeLine(buffer);
-      } finally { reader.releaseLock(); }
-      return text;
-    };
     if (!contentType.includes("text/event-stream")) {
       const raw = await response.text();
       let parsed;
@@ -361,7 +338,7 @@ app.post("/api/chat", async (req, res) => {
         return;
       }
       if (isDesignTask) {
-        const violations = findDesignViolations(text);
+        const violations = fatalDesignViolations(text);
         if (violations.length) {
           const repair = await fetch(`${baseUrl}/chat/completions`, {
             method: "POST",
@@ -375,8 +352,8 @@ app.post("/api/chat", async (req, res) => {
             const rd = await repair.json().catch(() => null);
             const rc = rd?.choices?.[0]?.message?.content ?? rd?.choices?.[0]?.text ?? "";
             const repaired = typeof rc === "string" ? rc : Array.isArray(rc) ? rc.map((part) => typeof part === "string" ? part : part?.text || "").join("") : "";
-            if (repaired.trim() && !findDesignViolations(repaired).length) { emitTextAsStream(repaired); return; }
-            if (repaired.trim() && findDesignViolations(repaired).length < violations.length) { emitTextAsStream(repaired); return; }
+            if (repaired.trim() && !fatalDesignViolations(repaired).length) { emitTextAsStream(repaired); return; }
+            if (repaired.trim() && fatalDesignViolations(repaired).length < violations.length) { emitTextAsStream(repaired); return; }
           }
         }
       }
@@ -384,33 +361,8 @@ app.post("/api/chat", async (req, res) => {
       return;
     }
 
-    if (isDesignTask) {
-      const buffered = await collectText(response);
-      if (!buffered.trim()) {
-        if (!res.destroyed) res.status(502).json({ error: "Provider merespons tanpa isi jawaban." });
-        return;
-      }
-      const violations = findDesignViolations(buffered);
-      if (violations.length) {
-        const repair = await fetch(`${baseUrl}/chat/completions`, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ model, stream: false, messages: [
-            { role: "system", content: getSystemPrompt(true) },
-            { role: "user", content: buildRepairMessage(violations) }
-          ] })
-        }).catch(() => null);
-        if (repair?.ok) {
-          const rd = await repair.json().catch(() => null);
-          const rc = rd?.choices?.[0]?.message?.content ?? rd?.choices?.[0]?.text ?? "";
-          const repaired = typeof rc === "string" ? rc : Array.isArray(rc) ? rc.map((part) => typeof part === "string" ? part : part?.text || "").join("") : "";
-          const remaining = findDesignViolations(repaired);
-          if (repaired.trim() && remaining.length < violations.length) { emitTextAsStream(repaired); return; }
-        }
-      }
-      emitTextAsStream(buffered);
-      return;
-    }
+    // SEMUA tugas di-streaming langsung (termasuk desain): user melihat ketikan realtime.
+    // Validator desain tetap berjalan di akhir sebagai audit server-side (log), tidak menahan jawaban.
     res.status(200);
     res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
     res.setHeader("Cache-Control", "no-cache, no-transform");
