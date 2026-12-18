@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
 const DEFAULT_MODELS = [];
@@ -339,7 +339,7 @@ function McpPage({ onClose }) {
           {error && <div className="mcp-tools-alert" role="alert"><span>{error}</span><button type="button" onClick={load}>Periksa lagi</button></div>}
 
           <div className="mcp-provider-grid" aria-busy={loading}>
-            {loading && !providers.length ? [0, 1, 2, 3].map((item) => <div className="mcp-provider-card is-loading" key={item}><i /></div>) : providers.map((provider) => (
+            {loading && !providers.length ? [0, 1, 2, 3].map((item) => <div className="mcp-provider-card is-loading" key={item}><i /><b /><em /></div>) : providers.map((provider) => (
               <article className="mcp-provider-card" key={provider.id}>
                 <div className="mcp-provider-main">
                   <span className={`mcp-provider-mark is-${provider.id}`}><ProviderMark id={provider.id} /></span>
@@ -776,7 +776,7 @@ export default function App() {
 
   return (
     <main className="app-shell">
-      <header className={`topbar${scrolled && !headerExpanded ? " is-scrolled" : ""}${menuOpen ? " is-sidebar-open" : ""}${limitOpen || fileViewer ? " is-dropdown-open" : ""}`}>
+      <header className={`topbar${scrolled && !headerExpanded ? " is-scrolled" : ""}${menuOpen ? " is-sidebar-open" : ""}${limitOpen || fileViewer || mcpOpen ? " is-dropdown-open" : ""}`}>
         <span className="topbar-bg" aria-hidden="true" />
         {scrolled && !headerExpanded && <button className="topbar-restore" type="button" aria-label="Perbesar header — ketuk untuk membuka kembali" aria-expanded={false} title="Ketuk untuk memperbesar header" onClick={() => setHeaderExpanded(true)}><SparkMark /></button>}
         <button className="icon-button menu-button" type="button" aria-label="Buka sidebar" aria-expanded={menuOpen} onClick={() => { setMenuClosing(false); setMenuOpen(true); }}><MenuIcon /></button>

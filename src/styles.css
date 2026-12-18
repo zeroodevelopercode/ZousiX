@@ -420,8 +420,8 @@ button.conversation-indicator:focus-visible { outline: 2px solid rgba(107,184,19
   font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
 }
 .mcp-layer {
-  position: fixed; z-index: 110; inset: 0; height: 100dvh; overflow: hidden;
-  background: var(--bg); animation: fade-in .22s ease both;
+  position: fixed; z-index: 200; inset: 0; height: 100dvh; overflow: hidden;
+  background: var(--bg); animation: fade-in .22s ease both; isolation: isolate;
 }
 .mcp-page {
   width: min(100%, 920px); height: 100%; margin-inline: auto;
@@ -430,8 +430,11 @@ button.conversation-indicator:focus-visible { outline: 2px solid rgba(107,184,19
 }
 .mcp-page::-webkit-scrollbar { display: none; }
 .mcp-topbar {
+  position: sticky; top: 0; z-index: 5;
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  width: 100%; min-height: 48px;
+  width: 100%; min-height: 48px; padding-bottom: 10px;
+  background: rgba(8, 19, 26, .88);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
 }
 .mcp-back {
   display: inline-flex; align-items: center; gap: 9px; min-height: 44px;
@@ -521,15 +524,21 @@ button.conversation-indicator:focus-visible { outline: 2px solid rgba(107,184,19
 }
 .mcp-provider-card:active { transform: scale(.99); }
 @media (hover: hover) { .mcp-provider-card:hover { background: #142a37; border-color: var(--border-strong); } }
-.mcp-provider-card.is-loading { align-items: center; justify-content: center; }
-.mcp-provider-card.is-loading i { width: 42px; height: 42px; border-radius: 50%; background: var(--surface-raised); animation: soft-pulse 1.1s ease-in-out infinite; }
+.mcp-provider-card.is-loading { justify-content: center; gap: 10px; }
+.mcp-provider-card.is-loading i { width: 42px; height: 42px; border-radius: 14px; background: var(--surface-raised); animation: soft-pulse 1.1s ease-in-out infinite; }
+.mcp-provider-card.is-loading b, .mcp-provider-card.is-loading em { display: block; height: 10px; border-radius: 99px; background: var(--surface-raised); animation: soft-pulse 1.1s ease-in-out infinite; }
+.mcp-provider-card.is-loading b { width: 62%; }
+.mcp-provider-card.is-loading em { width: 38%; }
 .mcp-provider-main { display: flex; align-items: flex-start; gap: 11px; min-width: 0; }
 .mcp-provider-mark {
   display: grid; place-items: center; flex: none; width: 45px; height: 45px;
   border-radius: 14px; background: var(--bg-soft); color: var(--text);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.05);
 }
-.mcp-provider-mark svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.mcp-provider-mark svg { display: block; width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.mcp-provider-mark.is-vercel svg path { fill: currentColor; stroke: none; }
+.mcp-tools-icon svg { display: block; }
+.mcp-back svg, .mcp-refresh svg { display: block; flex: none; }
 .mcp-provider-mark.is-github { color: #f2f6f7; }
 .mcp-provider-mark.is-vercel { color: #ffffff; }
 .mcp-provider-mark.is-expo { color: #aab8ff; }
@@ -573,6 +582,10 @@ button.conversation-indicator:focus-visible { outline: 2px solid rgba(107,184,19
   .mcp-tools-count { display: none; }
   .mcp-provider-grid { grid-template-columns: 1fr; }
   .mcp-provider-card { min-height: 0; }
+  .mcp-provider-main { flex-wrap: wrap; }
+  .mcp-provider-status { order: 3; margin-left: 56px; }
+  .mcp-provider-footer { align-items: stretch; flex-direction: column; }
+  .mcp-provider-footer button { width: 100%; min-height: 42px; }
   .mcp-tools-alert { align-items: flex-start; flex-direction: column; }
 }
 
