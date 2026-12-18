@@ -192,13 +192,14 @@ function StarIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d
 function PinIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l1 7 3 3v2H5v-2l3-3 1-7Z" /><path d="M12 16v5" /></svg>; }
 function TrashIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m3 0-1 13a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1L6 7m5 4v6m4-6v6" /></svg>; }
 function SearchIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.8-3.8" /></svg>; }
+function McpIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.2" /><circle cx="19" cy="5.5" r="2.2" /><circle cx="19" cy="18.5" r="2.2" /><path d="M7.2 10.8 16.8 6.7M7.2 13.2l9.6 4.1" /></svg>; }
 function greetNow() {
   const now = new Date(); const h = now.getHours();
   const part = h < 11 ? "Selamat pagi" : h < 15 ? "Selamat siang" : h < 19 ? "Selamat sore" : "Selamat malam";
   const date = new Intl.DateTimeFormat("id-ID", { weekday: "long", day: "numeric", month: "long" }).format(now);
   return { part, date };
 }
-function Sidebar({ closing, conversations, activeId, pinnedIds, query, deletedChat, onQueryChange, onTogglePin, onDeleteChat, onUndoDelete, onClose, onFinishClose, onNewChat, onOpenChat }) {
+function Sidebar({ closing, conversations, activeId, pinnedIds, query, deletedChat, onQueryChange, onTogglePin, onDeleteChat, onUndoDelete, onClose, onFinishClose, onNewChat, onOpenChat, onOpenMcp }) {
   const panelRef = useRef(null);
   const dragRef = useRef(null);
   const [dragging, setDragging] = useState(false);
@@ -248,6 +249,7 @@ function Sidebar({ closing, conversations, activeId, pinnedIds, query, deletedCh
         <nav className="sidebar-sections" aria-label="Navigasi utama">
           <button className="sidebar-item" style={{ "--item-index": 0 }} type="button" onClick={() => { onNewChat(); onClose(); }}><SidebarIcon type="chat" /><span>Chat baru</span></button>
           <button className="sidebar-item" style={{ "--item-index": 1 }} type="button" onClick={onClose}><SidebarIcon type="code" /><span>Code</span></button>
+          <button className="sidebar-item" style={{ "--item-index": 2 }} type="button" onClick={onOpenMcp}><SidebarIcon type="mcp" /><span>MCP</span><span className="sidebar-item-badge">Tools</span></button>
         </nav>
         <label className="sidebar-search"><SearchIcon /><input value={query} onChange={(event) => onQueryChange(event.target.value)} placeholder="Cari percakapan..." aria-label="Cari percakapan" /></label>
         <div className="sidebar-conversations">
@@ -264,7 +266,71 @@ function Sidebar({ closing, conversations, activeId, pinnedIds, query, deletedCh
 function SidebarIcon({ type }) {
   if (type === "chat") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.5-3A7.5 7.5 0 1 1 20 11.5Z" /></svg>;
   if (type === "settings") return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="m19.4 15 .1.1 1.1 1.8-1.7 2.9-2.1-.5a7.8 7.8 0 0 1-1.7 1l-.6 2.1h-3.4l-.6-2.1a7.8 7.8 0 0 1-1.7-1l-2.1.5L5 16.9l1.1-1.8A7.5 7.5 0 0 1 6 13.2l-2-1.1V8.7l2-1.1a7.5 7.5 0 0 1 .6-1.9L5.5 3.9 7.2 1l2.1.5a7.8 7.8 0 0 1 1.7-1L11.6-1h3.4l.6 2.1a7.8 7.8 0 0 1 1.7 1l2.1-.5 1.7 2.9L20 6.3a7.5 7.5 0 0 1 .6 1.9l2 1.1v3.4l-2 1.1a7.5 7.5 0 0 1-1.2 1.2Z" transform="translate(-1 1) scale(.96)" /></svg>;
+  if (type === "mcp") return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.2" /><circle cx="19" cy="5.5" r="2.2" /><circle cx="19" cy="18.5" r="2.2" /><path d="M7.2 10.8 16.8 6.7M7.2 13.2l9.6 4.1" /></svg>;
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5-6 7 6 7m8-14 6 7-6 7m-2-16-4 18" /></svg>;
+}
+
+function McpPage({ onClose }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const load = () => {
+    setLoading(true);
+    setError("");
+    fetch(`${API_BASE}/api/mcp`)
+      .then((response) => response.ok ? response.json() : Promise.reject(new Error("Backend MCP tidak merespons")))
+      .then((payload) => setData(payload))
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false));
+  };
+  useEffect(load, []);
+  const servers = Array.isArray(data?.servers) ? data.servers : [];
+  return (
+    <div className="mcp-layer">
+      <section className="mcp-page" role="dialog" aria-modal="true" aria-label="Halaman MCP">
+        <header className="mcp-topbar">
+          <button className="mcp-back" type="button" onClick={onClose} aria-label="Kembali ke chat"><span aria-hidden="true">←</span></button>
+          <div className="mcp-title"><span>Integrasi</span><h1>MCP</h1></div>
+          <button className="mcp-refresh" type="button" onClick={load} disabled={loading}>{loading ? "Memuat" : "Segarkan"}</button>
+        </header>
+
+        <div className="mcp-hero">
+          <span className="mcp-hero-icon"><McpIcon /></span>
+          <div><strong>Model Context Protocol</strong><p>Hubungkan ZousiX ke tools dan data eksternal lewat server MCP.</p></div>
+        </div>
+
+        <div className="mcp-status-grid">
+          <div><span>Status halaman</span><strong>{loading ? "Memeriksa..." : error ? "Tidak terhubung" : "Siap"}</strong></div>
+          <div><span>Server terhubung</span><strong>{servers.length}</strong></div>
+          <div><span>Runtime backend</span><strong>{data?.runtimeReady ? "Aktif" : "Belum siap"}</strong></div>
+        </div>
+
+        {error && <div className="mcp-alert" role="alert"><strong>Koneksi backend bermasalah.</strong><span>{error}</span><button type="button" onClick={load}>Coba lagi</button></div>}
+
+        <div className="mcp-section-head"><div><span>Daftar server</span><h2>Server MCP</h2></div><span className="mcp-count">{servers.length} server</span></div>
+        {loading ? <div className="mcp-loading"><i /><i /><i /></div> : servers.length ? (
+          <div className="mcp-server-list">{servers.map((server) => (
+            <article className="mcp-server-card" key={server.id || server.name}>
+              <span className="mcp-server-icon"><McpIcon /></span>
+              <div><strong>{server.name}</strong><small>{server.transport || "MCP server"}</small></div>
+              <span className={`mcp-server-state${server.connected ? " is-on" : ""}`}>{server.connected ? "Terhubung" : "Offline"}</span>
+            </article>
+          ))}</div>
+        ) : (
+          <div className="mcp-empty">
+            <span><McpIcon /></span>
+            <h3>Belum ada server MCP</h3>
+            <p>Backend belum dikonfigurasi dengan server MCP. Halaman ini tidak menampilkan server contoh palsu; daftar akan terisi dari konfigurasi backend yang sebenarnya.</p>
+          </div>
+        )}
+
+        <div className="mcp-info-card">
+          <span>Catatan backend</span>
+          <p>{data?.note || "Menunggu status dari backend ZousiX."}</p>
+        </div>
+      </section>
+    </div>
+  );
 }
 
 export default function App() {
@@ -299,6 +365,7 @@ export default function App() {
   const [modelSheetHeight, setModelSheetHeight] = useState(58);
   const [modelDragging, setModelDragging] = useState(false);
   const modelDragRef = useRef(null);
+  const [mcpOpen, setMcpOpen] = useState(false);
   const dropdownTimerRef = useRef(null);
   const [fileViewer, setFileViewer] = useState(null);
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
@@ -338,7 +405,7 @@ export default function App() {
 
   // Kartu terbuka saat input fokus, ada teks, atau salah satu menu (+ / model) terbuka.
   // Tertutup = kembali jadi pil kecil.
-  const composerOpen = focused || prompt.length > 0 || toolsOpen || modelOpen;
+  const composerOpen = focused || prompt.length > 0 || toolsOpen;
   const activeConversation = conversations.find((chat) => chat.id === activeConversationId);
   const selectedModel = availableModels.find((item) => item.key === model) || availableModels[0] || null;
   const activeTitle = activeConversation?.title || makeChatTitle(messages.find((item) => item.role === "user")?.content);
@@ -444,6 +511,18 @@ export default function App() {
   function closeFileViewer() { animateOut("file", () => { setFileViewer(null); setFileMenuOpen(false); }); }
   function closeLimitSheet() { animateOut("limit", () => setLimitOpen(false)); }
   function closeModelSheet() { animateOut("model", () => setModelOpen(false)); }
+  function openModelSheet() {
+    window.clearTimeout(dropdownTimerRef.current);
+    setClosing("");
+    setToolsOpen(false);
+    setFocused(false);
+    inputRef.current?.blur();
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    window.setTimeout(() => {
+      setModelSheetHeight(58);
+      setModelOpen(true);
+    }, 180);
+  }
   function chooseModel(item) {
     setModel(item.key);
     localStorage.setItem(MODEL_STORAGE_KEY, item.key);
@@ -699,7 +778,9 @@ export default function App() {
         </div>
       )}
 
-      {menuOpen && <Sidebar closing={menuClosing} conversations={conversations} activeId={activeConversationId} pinnedIds={pinnedIds} query={chatQuery} deletedChat={deletedChat} onQueryChange={setChatQuery} onTogglePin={togglePin} onDeleteChat={requestDeleteChat} onUndoDelete={undoDeleteChat} onClose={closeSidebar} onFinishClose={() => { window.clearTimeout(sidebarCloseTimerRef.current); setMenuOpen(false); setMenuClosing(false); setChatQuery(""); }} onNewChat={startNewChat} onOpenChat={openConversation} />}
+      {menuOpen && <Sidebar closing={menuClosing} conversations={conversations} activeId={activeConversationId} pinnedIds={pinnedIds} query={chatQuery} deletedChat={deletedChat} onQueryChange={setChatQuery} onTogglePin={togglePin} onDeleteChat={requestDeleteChat} onUndoDelete={undoDeleteChat} onClose={closeSidebar} onFinishClose={() => { window.clearTimeout(sidebarCloseTimerRef.current); setMenuOpen(false); setMenuClosing(false); setChatQuery(""); }} onNewChat={startNewChat} onOpenChat={openConversation} onOpenMcp={() => { closeSidebar(); window.setTimeout(() => setMcpOpen(true), 180); }} />}
+
+      {mcpOpen && <McpPage onClose={() => setMcpOpen(false)} />}
 
       {fileViewer && (
         <div className={`file-viewer-backdrop${closing === "file" ? " is-closing" : ""}`} onClick={closeFileViewer}>
@@ -710,7 +791,7 @@ export default function App() {
           </section>
         </div>
       )}
-      <section ref={conversationRef} onClick={() => { if (modelOpen) closeModelSheet(); if (toolsOpen) scheduleDropdown(() => setToolsOpen(false)); }} onScroll={(event) => { const el = event.currentTarget; const nextScrolled = el.scrollTop > 72; if (nextScrolled !== scrolledRef.current) { scrolledRef.current = nextScrolled; setScrolled(nextScrolled); if (!nextScrolled) setHeaderExpanded(false); } wasAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64; setAtBottom(wasAtBottomRef.current); }} className={`conversation ${messages.length ? "has-messages" : "is-empty"}`}>
+      <section ref={conversationRef} onClick={() => { if (toolsOpen) scheduleDropdown(() => setToolsOpen(false)); }} onScroll={(event) => { const el = event.currentTarget; const nextScrolled = el.scrollTop > 72; if (nextScrolled !== scrolledRef.current) { scrolledRef.current = nextScrolled; setScrolled(nextScrolled); if (!nextScrolled) setHeaderExpanded(false); } wasAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64; setAtBottom(wasAtBottomRef.current); }} className={`conversation ${messages.length ? "has-messages" : "is-empty"}`}>
         {messages.length === 0 ? <div className="welcome"><div className="welcome-symbol"><SparkMark /></div><h1>Mau mengerjakan apa hari ini?</h1></div> :
           <div className="message-list">{messages.map((message, index) => message.role === "user"
             ? <article className="user-message" key={activeConversationId + index}>{message.content}</article>
@@ -728,18 +809,18 @@ export default function App() {
       >
         <div className="composer-card">
         <div className="composer-plus-wrap">
-          <button className="composer-plus" type="button" aria-label="Lampiran" aria-expanded={toolsOpen} onClick={() => scheduleDropdown(() => { setModelOpen(false); setToolsOpen((open) => !open); })}><PlusIcon /></button>
+          <button className="composer-plus" type="button" aria-label="Lampiran" aria-expanded={toolsOpen} onClick={() => scheduleDropdown(() => { if (modelOpen) closeModelSheet(); setToolsOpen((open) => !open); })}><PlusIcon /></button>
           {toolsOpen && <div className="tools-popover">Lampiran akan tersedia segera.</div>}
         </div>
         <textarea ref={inputRef} className="composer-input" value={prompt}
           onChange={(event) => setPrompt(event.target.value)}
-          onPointerDown={() => scheduleDropdown(() => { setToolsOpen(false); setModelOpen(false); })}
+          onPointerDown={() => { setToolsOpen(false); if (modelOpen) closeModelSheet(); }}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); if (prompt.trim()) sendMessage(event); }
           }} placeholder="Tulis pesan untuk ZousiX..." rows={1} aria-label="Pesan untuk ZousiX" />
         <div className="composer-model-wrap">
           <button className="composer-model" type="button" aria-haspopup="dialog" aria-expanded={modelOpen} aria-label="Pilih model" tabIndex={composerOpen ? 0 : -1}
-            onClick={() => scheduleDropdown(() => { setToolsOpen(false); setModelOpen(true); })}>
+            onClick={openModelSheet}>
             <span>{selectedModel ? selectedModel.name : "Model belum tersedia"}</span><ChevronIcon />
           </button>
 

@@ -177,6 +177,15 @@ function buildRepairMessage(violations) {
 }
 
 app.get("/health", (_req, res) => res.json({ ok: true, service: "zousix-api" }));
+// Status MCP dibangun server-side dari konfigurasi nyata. Belum ada server MCP
+// yang didefinisikan operator, jadi daftarnya secara jujur kosong (bukan contoh palsu).
+app.get("/api/mcp", (_req, res) => {
+  res.json({
+    servers: [],
+    runtimeReady: true,
+    note: "Belum ada MCP server yang dikonfigurasi di backend ZousiX."
+  });
+});
 async function getCatalog(providerId) {
   const config = providers[providerId];
   if (!config?.key) return [];
