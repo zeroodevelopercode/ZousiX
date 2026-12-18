@@ -249,6 +249,7 @@ export default function App() {
   const [focused, setFocused] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [headerExpanded, setHeaderExpanded] = useState(false);
   const [conversations, setConversations] = useState(() => { try { const saved = JSON.parse(localStorage.getItem(CHAT_STORAGE_KEY) || "[]"); return Array.isArray(saved) ? saved : []; } catch { return []; } });
   const [activeConversationId, setActiveConversationId] = useState(() => localStorage.getItem(ACTIVE_CHAT_KEY) || "");
   const [messages, setMessages] = useState(() => { try { const saved = JSON.parse(localStorage.getItem(CHAT_STORAGE_KEY) || "[]"); const activeId = localStorage.getItem(ACTIVE_CHAT_KEY); return Array.isArray(saved) ? (saved.find((chat) => chat.id === activeId)?.messages || []) : []; } catch { return []; } });
@@ -260,6 +261,7 @@ export default function App() {
   const [baseUrl, setBaseUrl] = useState("https://bansos.gratis/v1");
   const [apiKey, setApiKey] = useState("");
   const [showKey, setShowKey] = useState(false);
+  const [providerQuota, setProviderQuota] = useState(null);
   const [limitDragging, setLimitDragging] = useState(false);
   const [fileDragging, setFileDragging] = useState(false);
   const [sending, setSending] = useState(false);
@@ -277,6 +279,7 @@ export default function App() {
   const dockRef = useRef(null);
   const inputRef = useRef(null);
   const sidebarCloseTimerRef = useRef(null);
+  const scrolledRef = useRef(false);
 
   useEffect(() => () => window.clearTimeout(sidebarCloseTimerRef.current), []);
 
@@ -348,8 +351,8 @@ export default function App() {
     };
   }, [toolsOpen, modelOpen]);
 
-  // Tinggi textarea diukur dari elemen aslinya (scrollHeight), bukan probe terpisah.
-  // Lebar textarea sama di kedua keadaan composer, jadi tidak ada wrap ulang / lonjakan.
+  // Autosize anti-lonjak: reset ke 1 baris dulu, lalu baca scrollHeight pada frame yang sama.
+  // Tanpa reset ini scrollHeight terbaca dari tinggi animasi sebelumnya dan tiap huruf menaikkan kartu.
   useLayoutEffect(() => {
     const dock = dockRef.current;
     const input = inputRef.current;
@@ -361,9 +364,13 @@ export default function App() {
       input.style.overflowY = "hidden";
       return;
     }
-    const measured = Math.min(maxHeight, Math.max(lineHeight, input.scrollHeight));
+    const previousHeight = input.style.height;
+    input.style.height = "auto";
+    const fullHeight = input.scrollHeight;
+    input.style.height = previousHeight;
+    const measured = Math.min(maxHeight, Math.max(lineHeight, fullHeight));
     dock.style.setProperty("--text-h", `${Math.round(measured)}px`);
-    input.style.overflowY = input.scrollHeight > maxHeight + 1 ? "auto" : "hidden";
+    input.style.overflowY = fullHeight > maxHeight + 1 ? "auto" : "hidden";
   }, [prompt, composerOpen]);
 
   useEffect(() => {
@@ -545,6 +552,7 @@ export default function App() {
       if (buffer.trim()) parseSseLine(buffer);
       if (streamError) throw new Error(streamError);
       if (!fullReply.trim()) throw new Error("Provider merespons tanpa isi jawaban. Coba lagi atau periksa format respons provider.");
+      refreshQuota();
     } catch (error) {
       setMessages((items) => items.map((item, index) => index === items.length - 1 && item.role === "assistant" ? { ...item, content: `Gagal menghubungi AI: ${error.message}` } : item));
     } finally { setSending(false); }
@@ -552,8 +560,9 @@ export default function App() {
 
   return (
     <main className="app-shell">
-      <header className={`topbar${scrolled ? " is-scrolled" : ""}${menuOpen ? " is-sidebar-open" : ""}${limitOpen || fileViewer ? " is-dropdown-open" : ""}`}>
+      <header className={`topbar${scrolled && !headerExpanded ? " is-scrolled" : ""}${menuOpen ? " is-sidebar-open" : ""}${limitOpen || fileViewer ? " is-dropdown-open" : ""}`}>
         <span className="topbar-bg" aria-hidden="true" />
+        {scrolled && !headerExpanded && <button className="topbar-restore" type="button" aria-label="Perbesar header" aria-expanded={false} onClick={() => setHeaderExpanded(true)}><SparkMark /></button>}
         <button className="icon-button menu-button" type="button" aria-label="Buka sidebar" aria-expanded={menuOpen} onClick={() => { setMenuClosing(false); setMenuOpen(true); }}><MenuIcon /></button>
         <div className={`conversation-indicator is-${indicatorMode}`} aria-live="polite">{indicatorMode === "typing" ? <ActivityDots /> : indicatorMode === "saved" ? <span className="indicator-title" key={activeTitle}>{activeTitle}</span> : <span className="indicator-avatar"><SparkMark /></span>}</div>
         <button className="limit-indicator-button" type="button" aria-label="Lihat sisa limit model" aria-expanded={limitOpen} onClick={() => scheduleDropdown(() => setLimitOpen((open) => !open))}><span className="limit-indicator-number">{contextPercent == null ? "—" : `${contextPercent}%`}</span><span className="limit-indicator-track"><i style={{ width: `${contextPercent ?? 0}%` }} /></span></button>
@@ -573,15 +582,22 @@ export default function App() {
                 <svg viewBox="0 0 92 92" aria-hidden="true"><circle className="limit-ring-track" cx="46" cy="46" r="40" /><circle className="limit-ring-value" cx="46" cy="46" r="40" pathLength="100" strokeDasharray="100" strokeDashoffset={100 - (contextPercent ?? 0)} /></svg>
                 <div className="limit-ring-label"><strong>{contextPercent == null ? "—" : `${contextPercent}%`}</strong><span>tersisa</span></div>
               </div>
-              <div className="limit-ring-caption">Perkiraan sisa konteks percakapan</div>
+              <div className="limit-ring-caption">Perkiraan sisa konteks percakapan ini</div>
             </div>
             <div className="limit-stats">
-              <div><span>Sisa limit model</span><strong>{formatTokenCount(estimatedContextRemaining)}</strong></div>
-              <div><span>Limit tersedia</span><strong>{formatTokenCount(modelContextLimit || null)}</strong></div>
+              <div><span>Sisa konteks percakapan</span><strong>{formatTokenCount(estimatedContextRemaining)}</strong></div>
+              <div><span>Kapasitas konteks model</span><strong>{formatTokenCount(modelContextLimit || null)}</strong></div>
               <div><span>Perkiraan terpakai</span><strong>{formatTokenCount(modelContextLimit ? estimatedContextUsed : null)}</strong></div>
               <div><span>Maks. output</span><strong>{formatTokenCount(selectedModel?.maxOutput || null)}</strong></div>
             </div>
-            <p className="limit-sheet-note">Angka ini menunjukkan perkiraan kapasitas konteks model, bukan sisa kuota request atau rate limit provider. Pemakaian dihitung dari teks percakapan dan dapat berbeda dari hitungan token asli.</p>
+            <div className="limit-provider-box">
+              <div className="limit-provider-head"><span>Sisa limit API key</span><strong>{selectedModel?.providerName || "Provider"}</strong></div>
+              {providerQuota ? <div className="limit-provider-grid">
+                <div><span>Sisa request</span><strong>{providerQuota.remainingRequests == null ? "Tidak dilaporkan" : `${new Intl.NumberFormat("id-ID").format(providerQuota.remainingRequests)}${providerQuota.limitRequests != null ? ` / ${new Intl.NumberFormat("id-ID").format(providerQuota.limitRequests)}` : ""}`}</strong></div>
+                <div><span>Sisa token</span><strong>{providerQuota.remainingTokens == null ? "Tidak dilaporkan" : `${new Intl.NumberFormat("id-ID").format(providerQuota.remainingTokens)}${providerQuota.limitTokens != null ? ` / ${new Intl.NumberFormat("id-ID").format(providerQuota.limitTokens)}` : ""}`}</strong></div>
+              </div> : <p className="limit-provider-empty">Provider belum mengirim data limit untuk API key ini. Kirim satu pesan dulu, lalu buka panel ini lagi. ZousiX tidak menebak angka kuota.</p>}
+            </div>
+            <p className="limit-sheet-note">Sisa konteks dihitung dari teks percakapan. Sisa limit API key dibaca dari header rate-limit yang benar-benar dikirim provider pada respons terakhir.</p>
           </section>
         </div>
       )}
@@ -593,11 +609,11 @@ export default function App() {
           <section className={`file-viewer-sheet${fileDragging ? " is-dragging" : ""}`} style={{ height: `${fileSheetHeight}dvh` }} role="dialog" aria-modal="true" aria-label={`File ${fileViewer.filename}`} onClick={(event) => event.stopPropagation()}>
             <div className="file-viewer-toolbar"><button className="file-viewer-more" type="button" aria-label="Menu file" onClick={() => setFileMenuOpen((open) => !open)}>•••</button><span className="file-viewer-handle" role="slider" aria-label="Tarik ke bawah untuk menutup panel kode" aria-valuemin={45} aria-valuemax={96} aria-valuenow={Math.round(fileSheetHeight)} onPointerDown={handleFileDragStart} onPointerMove={handleFileDragMove} onPointerUp={handleFileDragEnd} onPointerCancel={handleFileDragEnd} /><strong className="file-viewer-top-name">{fileViewer.filename}</strong>{sending && <span className="zx-live-dot" aria-label="AI sedang menulis kode ini">Menulis</span>}</div>
             {fileMenuOpen && <div className="file-viewer-menu"><CopyButton text={fileViewer.code} /><button type="button" onClick={() => { downloadFile(fileViewer.filename, fileViewer.code); setFileMenuOpen(false); }}>Unduh file</button>{fileViewer.language === "html" && <button type="button" onClick={() => { setFileViewer((current) => ({ ...current, view: current.view === "preview" ? "code" : "preview" })); setFileMenuOpen(false); }}>{fileViewer.view === "preview" ? "Lihat kode" : "Lihat preview"}</button>}</div>}
-            {fileViewer.language === "html" && fileViewer.view !== "code" ? <iframe className="file-viewer-preview" title={fileViewer.filename + " preview"} sandbox="allow-scripts allow-forms" srcDoc={fileViewer.code} /> : <pre ref={fileCodeRef} className="file-viewer-code"><code>{fileViewer.code}</code>{sending && <span className="zx-code-caret" aria-hidden="true" />}</pre>}
+            {fileViewer.language === "html" && fileViewer.view !== "code" ? <iframe className="file-viewer-preview" title={fileViewer.filename + " preview"} sandbox="allow-scripts allow-forms" srcDoc={fileViewer.code} key="live-preview" /> : <pre ref={fileCodeRef} className="file-viewer-code"><code>{fileViewer.code}</code>{sending && <span className="zx-code-caret" aria-hidden="true" />}</pre>}
           </section>
         </div>
       )}
-      <section ref={conversationRef} onClick={() => { if (modelOpen || toolsOpen) scheduleDropdown(() => { setModelOpen(false); setToolsOpen(false); }); }} onScroll={(event) => { const el = event.currentTarget; setScrolled(el.scrollTop > 72); wasAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64; }} className={`conversation ${messages.length ? "has-messages" : "is-empty"}`}>
+      <section ref={conversationRef} onClick={() => { if (modelOpen || toolsOpen) scheduleDropdown(() => { setModelOpen(false); setToolsOpen(false); }); }} onScroll={(event) => { const el = event.currentTarget; const nextScrolled = el.scrollTop > 72; if (nextScrolled !== scrolledRef.current) { scrolledRef.current = nextScrolled; setScrolled(nextScrolled); if (!nextScrolled) setHeaderExpanded(false); } wasAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64; }} className={`conversation ${messages.length ? "has-messages" : "is-empty"}`}>
         {messages.length === 0 ? <div className="welcome"><div className="welcome-symbol"><SparkMark /></div><h1>Mau mengerjakan apa hari ini?</h1><p className="welcome-greeting">Tulis tugasnya di bawah, atau mulai dari contoh ini.</p>
           <div className="zx-starters">{["Bantu perbaiki bug di kode saya", "Buatkan halaman HTML sederhana", "Jelaskan sebuah konsep dengan contoh"].map((text, i) => <button key={text} type="button" style={{ "--i": i }} onClick={() => { setPrompt(text); inputRef.current?.focus(); }}>{text}</button>)}</div></div> :
           <div className="message-list">{messages.map((message, index) => message.role === "user"
@@ -617,6 +633,7 @@ export default function App() {
           <button className="composer-plus" type="button" aria-label="Lampiran" aria-expanded={toolsOpen} onClick={() => scheduleDropdown(() => { setModelOpen(false); setToolsOpen((open) => !open); })}><PlusIcon /></button>
           {toolsOpen && <div className="tools-popover">Lampiran akan tersedia segera.</div>}
         </div>
+        <div className="composer-card">
         <textarea ref={inputRef} className="composer-input" value={prompt}
           onChange={(event) => setPrompt(event.target.value)}
           onPointerDown={() => scheduleDropdown(() => { setToolsOpen(false); setModelOpen(false); })}
@@ -645,6 +662,7 @@ export default function App() {
               <div className="model-context-note">Riwayat percakapan ikut dikirim saat model diganti.</div>
             </div>
           )}
+        </div>
         </div>
         <button className="composer-send" type="submit" aria-label="Kirim pesan" disabled={!prompt.trim() || sending || !selectedModel}><SendIcon /></button>
       </form>

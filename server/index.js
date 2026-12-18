@@ -60,6 +60,31 @@ try {
   console.warn("Pemantauan AI_INSTRUCTIONS.md tidak aktif:", error.message);
 }
 
+// Data limit asli provider: diisi dari header respons terakhir (x-ratelimit-* / anthropic-ratelimit-*).
+const providerQuotaCache = new Map();
+function rememberQuotaHeaders(providerId, headers) {
+  const pick = (names) => {
+    for (const name of names) {
+      const value = headers.get(name);
+      if (value != null && String(value).trim() !== "" && Number.isFinite(Number(value))) return Number(value);
+    }
+    return null;
+  };
+  const remainingRequests = pick(["x-ratelimit-remaining-requests", "ratelimit-remaining", "x-ratelimit-remaining"]);
+  const limitRequests = pick(["x-ratelimit-limit-requests", "ratelimit-limit", "x-ratelimit-limit"]);
+  const remainingTokens = pick(["x-ratelimit-remaining-tokens", "anthropic-ratelimit-input-tokens-remaining", "anthropic-ratelimit-tokens-remaining"]);
+  const limitTokens = pick(["x-ratelimit-limit-tokens", "anthropic-ratelimit-input-tokens-limit", "anthropic-ratelimit-tokens-limit"]);
+  if (remainingRequests == null && limitRequests == null && remainingTokens == null && limitTokens == null) return;
+  providerQuotaCache.set(providerId, {
+    remainingRequests, limitRequests, remainingTokens, limitTokens,
+    resetAt: headers.get("x-ratelimit-reset-requests") || headers.get("ratelimit-reset") || null,
+    updatedAt: new Date().toISOString()
+  });
+}
+function getProviderQuota(providerId) {
+  return providerQuotaCache.get(providerId) || null;
+}
+
 function getSystemPrompt(isDesignTask) {
   const cacheKey = isDesignTask ? "design" : "standard";
   if (systemPromptCache.has(cacheKey)) return systemPromptCache.get(cacheKey);
@@ -69,6 +94,8 @@ function getSystemPrompt(isDesignTask) {
     "Konteks percakapan sebelumnya adalah sumber utama kesinambungan proyek. Lanjutkan dari keputusan, file, hasil, dan langkah terakhir yang sudah dibahas. Jangan mengulang pekerjaan yang sudah selesai kecuali diminta.",
     ...(isDesignTask ? [
       "DESIGN QUALITY: Rancang satu arah visual yang koheren sebelum menulis kode. Tetapkan hierarki informasi, grid, spacing, tipografi, palet warna terbatas, radius, elevasi, dan perilaku responsif. Hindari template generik, dekorasi tanpa fungsi, card berlebihan, gradient acak, dan AI-slop.",
+      "HEADER RULE: Jangan membuat header melayang berbentuk pil yang mengecil menjadi lingkaran saat scroll, kecuali user memintanya secara eksplisit. Default: header sticky/fixed biasa dengan tinggi tetap. Bila user memintanya: jangan animasikan width/height/padding/margin; sembunyikan total semua isi selain satu ikon (opacity+visibility+pointer-events), dan lingkaran itu harus bisa diklik untuk kembali ke ukuran penuh.",
+      "STRUCTURAL INTEGRITY: Sebelum mengirim, verifikasi semua id yang dirujuk JS/anchor/label benar-benar ada, kelas toggle punya definisi CSS lengkap, semua overlay bisa dibuka dan ditutup, tidak ada teks bocor saat keadaan visual berubah, dan JS tidak mati hanya karena satu elemen tidak ada. Pakai SVG untuk ikon, bukan emoji.",
       "DESIGN EXECUTION: Ikuti referensi Figma atau screenshot bila tersedia. Jika tidak ada, ambil keputusan desain profesional tanpa membuat wizard. Implementasikan state penting dan pastikan mobile-first, aksesibel, mudah dibaca, serta bebas overflow.",
       "DESIGN REVIEW: Periksa alignment, proporsi, spacing, konsistensi komponen, kepadatan visual, keterbacaan, responsivitas, dan interaksi. Revisi bagian yang generik atau tidak fungsional. Jangan mengklaim visual test yang belum dijalankan."
     ] : []),
@@ -116,6 +143,13 @@ app.get("/api/config", async (_req, res) => {
   })));
   res.json({ providers: catalog, rateLimit: 20 });
 });
+// Sisa limit asli per API key, diambil dari header rate-limit respons provider terakhir.
+// null berarti provider belum mengirim header itu (jangan menebak angka).
+app.get("/api/quota", (req, res) => {
+  const provider = String(req.query.provider || "");
+  if (!providers[provider]) return res.status(400).json({ error: "Provider tidak dikenal." });
+  res.json({ provider, name: providers[provider].name, quota: getProviderQuota(provider) });
+});
 function getProviderSettings(req) {
   const provider = String(req.body?.provider || "");
   const model = String(req.body?.model || "").trim();
@@ -128,12 +162,13 @@ function getProviderSettings(req) {
 
 app.post("/api/test", async (req, res) => {
   try {
-    const { baseUrl, model, key } = getProviderSettings(req);
+    const { baseUrl, model, key, provider } = getProviderSettings(req);
     const response = await fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({ model, messages: [{ role: "user", content: "Reply with OK" }], max_tokens: 8 })
     });
+    rememberQuotaHeaders(provider, response.headers);
     const data = await response.json().catch(() => ({}));
     if (!response.ok) return res.status(response.status).json({ error: data.error?.message || data.message || `Provider returned HTTP ${response.status}` });
     const choice = data.choices?.[0];
@@ -146,7 +181,7 @@ app.post("/api/test", async (req, res) => {
 
 app.post("/api/chat", async (req, res) => {
   try {
-    const { baseUrl, model, key } = getProviderSettings(req);
+    const { baseUrl, model, key, provider } = getProviderSettings(req);
     const message = String(req.body?.message || "").trim();
     const conversationMessages = Array.isArray(req.body?.messages) ? req.body.messages : [];
     const latestUserText = [...conversationMessages].reverse().find((item) => item?.role === "user" && typeof item.content === "string")?.content || message;
@@ -169,6 +204,7 @@ app.post("/api/chat", async (req, res) => {
         ]
       })
     });
+    rememberQuotaHeaders(provider, response.headers);
     if (!response.ok) {
       const errorText = await response.text().catch(() => "");
       let errorMessage = `Provider returned HTTP ${response.status}`;

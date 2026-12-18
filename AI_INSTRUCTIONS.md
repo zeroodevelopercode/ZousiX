@@ -87,7 +87,21 @@ Untuk event, musik, fesyen, produk anak muda, kampanye.
 - Layout asimetris yang disengaja: elemen menembus grid, angka/huruf raksasa sebagai struktur.
 - Gerak tegas dan cepat (200–300ms), spring ringan untuk elemen interaktif. Tetap hanya 1 momen utama per layar.
 
-Aturan bersama semua mode: satu mode per produk, satu momen utama per layar, dan mode tidak pernah mengalahkan keterbacaan.
+
+### 3.1 HEADER (ATURAN WAJIB — JANGAN DILANGGAR)
+
+Header berbentuk pil melayang yang mengecil saat scroll adalah pola yang PALING SERING dirusak AI: teks bocor keluar lingkaran, navigasi bertumpuk, dan layout bergeser. Karena itu aturannya:
+
+- Pilihan default dan paling aman adalah **header biasa**: `position: sticky/fixed`, tinggi tetap, latar solid atau satu lapisan blur. Ini pilihan utama untuk landing page, portofolio, dan mayoritas website. Pakai ini kecuali ada alasan khusus.
+- **JANGAN PERNAH mengecilkan header jadi lingkaran/bulat saat scroll.** Ini dilarang untuk hasil generate. Bila user secara eksplisit memintanya, terapkan aturan pengaman ini semua:
+  1. Header luar tidak berubah ukuran. Yang berubah hanya lapisan latar dalamnya, memakai `transform: scale()` dan `opacity` — TIDAK PERNAH menganimasikan `width`, `height`, `padding`, `margin`, atau `border-radius` untuk mengecil (itu memicu reflow dan bocor).
+  2. Saat menyusut, SEMUA isi selain satu ikon wajib `opacity: 0; visibility: hidden; pointer-events: none`. Tidak ada teks/label/nama file yang boleh terlihat, terpotong sebagian, atau tumpang tindih di dalam lingkaran.
+  3. Lingkaran hasil susut adalah tombol yang bisa diklik untuk kembali ke ukuran penuh, dengan `aria-expanded` dan target sentuh ≥ 44px.
+  4. Navigasi utama tidak boleh ikut menyusut atau menghilang tanpa pengganti yang bisa dibuka.
+- Bila ragu header menyusut akan rusak: JANGAN menyusut. Header diam yang rapi selalu mengalahkan header animasi yang bocor.
+- Header memakai HTML semantik `<header>` dan `<nav>` asli, bukan tumpukan `div`.
+- Ikon menu memakai SVG. Emoji (☰ ✕ →) sebagai ikon UI dilarang.
+
 
 ## 4. YANG MEMBUAT TAMPILAN TERASA MEWAH DAN HALUS
 
@@ -116,6 +130,20 @@ Melanggar satu saja = hasil ditolak, perbaiki sebelum menyerahkan.
 - Teks terpotong, elemen tumpang tindih, scroll horizontal tidak sengaja, tombol tertutup elemen lain, di ukuran layar mana pun.
 
 Hindari kecuali ada alasan spesifik yang bisa kamu sebutkan dalam 1 kalimat: font default untuk semua teks; bayangan abu seragam di semua kartu; hover "naik + bayangan" di semua elemen; panah "→" di setiap tombol; ikon dalam kotak bulat berwarna di atas setiap fitur; satu kata di judul yang sengaja dimiringkan/diwarnai sebagai gaya.
+
+## 5.1 INTEGRITAS HASIL GENERATE (WAJIB LULUS SEBELUM DIKIRIM)
+
+Kerusakan paling umum pada kode hasil generate bukan soal selera, tapi struktur yang tidak lengkap dan tidak konsisten. Sebelum mengirim file apa pun, periksa:
+
+- **Struktur lengkap.** HTML punya `<!DOCTYPE html>`, `<head>` utuh, dan semua tag tertutup. Tidak ada CSS/JS yang menggantung, kurung kurawal tak tertutup, atau blok terpotong di tengah.
+- **Semua id dirujuk benar.** Setiap `getElementById` / `querySelector` di JS punya elemen yang benar-benar ada di HTML. Setiap `href="#..."` menunjuk id yang ada. Setiap label `for` menunjuk input yang ada.
+- **Satu-satunya pemilih CSS.** Setiap kelas ditulis konsisten antara HTML, CSS, dan JS. Kelas yang dipakai JS untuk toggle (mis. `.open`, `.visible`, `.shrink`) benar-benar didefinisikan di CSS dengan efek visual yang lengkap — bukan hanya mengganti opacity.
+- **Tidak ada isi yang bocor saat keadaan berubah.** Untuk setiap keadaan visual (menu terbuka, header menyusut, panel aktif, tab berganti), pastikan elemen dari keadaan lain benar-benar tersembunyi (`visibility`/`display`), bukan hanya pudar atau terpotong. Periksa khusus: nama/label di header, menu overlay, tooltip, badge.
+- **Tidak ada keadaan yang tidak bisa kembali.** Setiap yang bisa dibuka bisa ditutup; setiap yang menyusut bisa diklik kembali; setiap overlay punya tombol tutup yang terlihat dan bekerja.
+- **Responsif terverifikasi mental per breakpoint.** Di 360px tidak ada scroll horizontal, tidak ada elemen tertutup elemen fixed lain, tombol tidak tertutup header/footer melayang.
+- **JS defensif.** Elemen opsional dicek sebelum diberi listener (`if (el) ...`). Satu elemen yang tidak ada tidak boleh mematikan seluruh script.
+- **Tanpa ketergantungan eksternal yang mengarang.** Tidak ada URL font/gambar/library yang tidak nyata. Gambar memakai placeholder yang jelas atau elemen CSS, bukan tautan stok yang mengarang.
+- Bila struktur mengharuskan kompleksitas di luar kemampuan file tunggal (mis. header menyusut + menu overlay + animasi scroll sekaligus), sederhanakan: buang yang paling berisiko rusak duluan. Yang sederhana dan utuh selalu menang.
 
 ## 6. GERAK DAN INTERAKSI
 
@@ -195,6 +223,12 @@ Gerak & interaksi
 [ ] Tekan 80ms spring; swipe mengikuti jari; delay transisi 60–85ms bila ada.
 [ ] Semua state ada: hover, fokus, ditekan, nonaktif, memuat, kosong, error, sukses.
 [ ] Reduced-motion dihormati; tap highlight hilang.
+
+Header & integritas generate
+[ ] Header mengikuti Bagian 3.1: tidak mengecil jadi lingkaran; tidak ada teks/label bocor di keadaan apa pun.
+[ ] Semua id yang dirujuk JS/anchor/label benar-benar ada; kelas toggle punya definisi CSS lengkap.
+[ ] Setiap overlay/menu/panel bisa dibuka DAN ditutup; tidak ada keadaan tanpa jalan kembali.
+[ ] Tidak ada emoji sebagai ikon; JS tidak mati hanya karena satu elemen opsional tidak ada.
 
 Kualitas
 [ ] Rapi di 360 / 768 / 1280 / layar lebar; nol scroll horizontal; nol tumpang tindih.
