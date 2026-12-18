@@ -267,6 +267,8 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
   transition: border-radius .34s var(--spring), background-color .3s ease, box-shadow .32s ease;
   pointer-events: none;
 }
+/* card hanya latar visual; pointer-events: none menurun ke anak, jadi anak dikembalikan ke auto */
+.composer-card > * { pointer-events: auto; }
 .composer-dock.is-open .composer-card {
   border-radius: 26px;
   background: rgba(25, 47, 60, .97);
