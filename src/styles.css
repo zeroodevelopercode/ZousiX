@@ -66,12 +66,13 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--teal); o
 /* Blur dipasang di .topbar-bg (lapisan latar), isi header tidak ikut blur. */
 .topbar {
   position: fixed; z-index: 50;
-  top: max(10px, env(safe-area-inset-top));
+  top: calc(max(10px, env(safe-area-inset-top)) + var(--visual-viewport-offset, 0px));
   left: 50%; transform: translateX(-50%);
   width: min(1120px, calc(100% - 20px)); height: 56px;
   display: flex; align-items: center; justify-content: space-between;
   padding: 0 8px; border-radius: var(--r-pill);
   transition: width .42s var(--spring), opacity .22s ease, visibility .22s;
+  touch-action: manipulation;
 }
 .topbar-bg {
   position: absolute; inset: 0; z-index: -1; border-radius: inherit;
@@ -238,62 +239,63 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--teal); o
 @media (hover: hover) { .zx-file-download:hover { background: var(--surface-raised); } }
 
 /* --------------------------------------------------------------- composer */
-/* Tombol + dan kirim adalah lingkaran terpisah di luar kartu teks.
-   Kartu hanya berisi textarea (+ pill model saat terbuka). Tanpa garis pemisah. */
+/* Ala Claude app di HP: kartu teks bersih TANPA garis/border mengelilingi form.
+   Tombol + (kiri) dan kirim (kanan) adalah lingkaran TERPISAH di luar kartu,
+   tingginya persis sama dengan tinggi input saat tertutup (52px) — sejajar.
+   Saat terbuka kartu tumbuh ke atas; kedua tombol tetap menempel di baris bawah. */
 .composer-dock {
-  --btn: 46px; --text-h: 23px;
+  --row-h: 52px; --text-h: 23px;
   position: fixed; z-index: 40; left: 50%; transform: translateX(-50%);
-  bottom: max(14px, env(safe-area-inset-bottom));
-  width: min(700px, calc(100% - 20px));
-  display: flex; align-items: flex-end; gap: 10px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  width: min(720px, calc(100% - 16px));
+  display: flex; align-items: flex-end; gap: 8px;
 }
 .composer-card {
   position: relative; flex: 1; min-width: 0;
-  border: 1px solid var(--border); border-radius: calc(var(--btn) / 2 + 7px);
-  background: rgba(18, 37, 48, .96);
-  box-shadow: var(--shadow-composer), inset 0 1px 0 rgba(255, 255, 255, .05);
-  transition: border-radius .32s var(--spring), border-color .25s ease, box-shadow .3s ease;
+  border: 0; border-radius: 26px;
+  background: rgba(20, 42, 54, .97);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .34), inset 0 1px 0 rgba(255, 255, 255, .05);
+  transition: border-radius .32s var(--spring), background-color .25s ease;
 }
-.composer-card:focus-within { border-color: var(--border-strong); box-shadow: var(--shadow-composer), 0 0 0 3px rgba(83, 164, 172, .16); }
 .composer-dock.is-open .composer-card { border-radius: 24px; }
 
 .composer-input {
   display: block; width: 100%; min-width: 0; resize: none;
-  height: calc(var(--btn) + 6px); overflow-y: hidden;
-  padding: 11px 16px; border: 0; outline: none; background: transparent; color: var(--text);
-  font-size: 15px; line-height: 1.53; scrollbar-width: none;
+  height: var(--row-h); overflow-y: hidden;
+  padding: 14px 18px; border: 0; outline: none; background: transparent; color: var(--text);
+  font-size: 16px; line-height: 1.5; scrollbar-width: none;
   transition: height .28s var(--spring), padding .32s var(--spring);
 }
 .composer-input::-webkit-scrollbar { display: none; }
 .composer-input::placeholder { color: var(--faint); }
-.is-open .composer-input { height: calc(var(--text-h) + 46px); padding: 13px 16px 44px; }
+.is-open .composer-input { height: calc(var(--text-h) + 48px); padding: 14px 18px 46px; font-size: 15px; }
 
 .composer-plus-wrap { position: relative; flex: none; }
 .composer-send { flex: none; }
 .composer-plus, .composer-send {
-  display: grid; place-items: center; width: var(--btn); height: var(--btn);
-  border-radius: 50%; cursor: pointer;
-  transition: transform var(--press) var(--spring), background-color .2s ease, border-color .2s ease, opacity .2s ease;
+  display: grid; place-items: center; width: var(--row-h); height: var(--row-h);
+  border-radius: 50%; cursor: pointer; border: 0;
+  transition: transform var(--press) var(--spring), background-color .2s ease, opacity .2s ease;
 }
-.composer-plus { border: 1px solid var(--border); background: var(--surface); color: var(--teal-strong); }
+.composer-plus { background: var(--surface-raised); color: var(--teal-strong); box-shadow: 0 8px 22px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.06); }
 .composer-plus svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; transition: transform .3s var(--spring); }
 .composer-plus[aria-expanded="true"] svg { transform: rotate(45deg); }
-.composer-send { background: var(--accent); color: var(--accent-ink); box-shadow: 0 6px 18px rgba(245, 127, 23, .28), inset 0 1px 0 rgba(255, 255, 255, .35); }
+.composer-send { background: var(--accent); color: var(--accent-ink); box-shadow: 0 8px 22px rgba(245, 127, 23, .3), inset 0 1px 0 rgba(255, 255, 255, .35); }
 .composer-send svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
 .composer-plus:active, .composer-send:active:not(:disabled) { transform: scale(.94); }
-.composer-send:disabled { background: var(--surface-raised); color: var(--faint); box-shadow: none; opacity: .8; cursor: default; }
-@media (hover: hover) { .composer-plus:hover { background: var(--surface-raised); } }
+.composer-send:disabled { background: var(--surface-raised); color: var(--faint); box-shadow: 0 8px 22px rgba(0,0,0,.22); opacity: .85; cursor: default; }
+@media (hover: hover) { .composer-plus:hover { background: var(--surface-hover); } }
 
 .composer-model-wrap {
-  position: absolute; z-index: 2; left: 8px; bottom: 7px;
-  max-width: calc(100% - 24px);
+  position: absolute; z-index: 2; left: 10px; bottom: 8px;
+  max-width: calc(100% - 28px);
   opacity: 0; visibility: hidden; transform: translateY(6px) scale(.94); transform-origin: left bottom;
   transition: opacity .2s ease, transform .3s var(--spring), visibility 0s linear .2s;
 }
 .is-open .composer-model-wrap { opacity: 1; visibility: visible; transform: none; transition: opacity .22s ease .06s, transform .3s var(--spring), visibility 0s; }
 .composer-model {
   display: flex; align-items: center; gap: 6px; max-width: 100%; height: 36px;
-  padding: 0 10px 0 13px; border-radius: var(--r-pill); color: var(--muted); font-size: 13px;
+  padding: 0 10px 0 13px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--muted); font-size: 13px;
   transition: transform var(--press) var(--spring), background-color .18s ease, color .18s ease;
 }
 .composer-model span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

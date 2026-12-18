@@ -472,6 +472,17 @@ export default function App() {
     return () => observer.disconnect();
   }, [messages.length === 0]);
 
+  // Ambil sisa limit asli provider saat panel limit dibuka / model berganti.
+  useEffect(() => {
+    if (!limitOpen || !selectedModel?.provider) return;
+    let cancelled = false;
+    fetch(`${API_BASE}/api/quota?provider=${encodeURIComponent(selectedModel.provider)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => { if (!cancelled) setProviderQuota(data?.quota || null); })
+      .catch(() => { if (!cancelled) setProviderQuota(null); });
+    return () => { cancelled = true; };
+  }, [limitOpen, selectedModel?.provider]);
+
   useEffect(() => {
     fetch(`${API_BASE}/api/config`).then((r) => r.ok ? r.json() : null).then((data) => {
       const catalog = Array.isArray(data?.providers)
@@ -552,7 +563,12 @@ export default function App() {
       if (buffer.trim()) parseSseLine(buffer);
       if (streamError) throw new Error(streamError);
       if (!fullReply.trim()) throw new Error("Provider merespons tanpa isi jawaban. Coba lagi atau periksa format respons provider.");
-      refreshQuota();
+      // Segarkan sisa limit asli provider setelah respons ini (header rate-limit baru saja diterima server).
+      try {
+        const quotaResponse = await fetch(`${API_BASE}/api/quota?provider=${encodeURIComponent(selectedModel.provider)}`);
+        const quotaData = quotaResponse.ok ? await quotaResponse.json() : null;
+        setProviderQuota(quotaData?.quota || null);
+      } catch { /* gagal refresh kuota tidak boleh menggagalkan jawaban yang sudah diterima */ }
     } catch (error) {
       setMessages((items) => items.map((item, index) => index === items.length - 1 && item.role === "assistant" ? { ...item, content: `Gagal menghubungi AI: ${error.message}` } : item));
     } finally { setSending(false); }
@@ -562,7 +578,7 @@ export default function App() {
     <main className="app-shell">
       <header className={`topbar${scrolled && !headerExpanded ? " is-scrolled" : ""}${menuOpen ? " is-sidebar-open" : ""}${limitOpen || fileViewer ? " is-dropdown-open" : ""}`}>
         <span className="topbar-bg" aria-hidden="true" />
-        {scrolled && !headerExpanded && <button className="topbar-restore" type="button" aria-label="Perbesar header" aria-expanded={false} onClick={() => setHeaderExpanded(true)}><SparkMark /></button>}
+        {scrolled && !headerExpanded && <button className="topbar-restore" type="button" aria-label="Perbesar header — ketuk untuk membuka kembali" aria-expanded={false} title="Ketuk untuk memperbesar header" onClick={() => setHeaderExpanded(true)}><SparkMark /></button>}
         <button className="icon-button menu-button" type="button" aria-label="Buka sidebar" aria-expanded={menuOpen} onClick={() => { setMenuClosing(false); setMenuOpen(true); }}><MenuIcon /></button>
         <div className={`conversation-indicator is-${indicatorMode}`} aria-live="polite">{indicatorMode === "typing" ? <ActivityDots /> : indicatorMode === "saved" ? <span className="indicator-title" key={activeTitle}>{activeTitle}</span> : <span className="indicator-avatar"><SparkMark /></span>}</div>
         <button className="limit-indicator-button" type="button" aria-label="Lihat sisa limit model" aria-expanded={limitOpen} onClick={() => scheduleDropdown(() => setLimitOpen((open) => !open))}><span className="limit-indicator-number">{contextPercent == null ? "—" : `${contextPercent}%`}</span><span className="limit-indicator-track"><i style={{ width: `${contextPercent ?? 0}%` }} /></span></button>
