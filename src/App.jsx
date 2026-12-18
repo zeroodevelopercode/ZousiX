@@ -198,7 +198,7 @@ function greetNow() {
   const date = new Intl.DateTimeFormat("id-ID", { weekday: "long", day: "numeric", month: "long" }).format(now);
   return { part, date };
 }
-function Sidebar({ closing, conversations, activeId, pinnedIds, query, workspaceInfo, selectedModel, contextPercent, quota, deletedChat, onQueryChange, onTogglePin, onDeleteChat, onUndoDelete, onQuickAction, onClose, onFinishClose, onNewChat, onOpenChat, onOpenLimit }) {
+function Sidebar({ closing, conversations, activeId, pinnedIds, query, deletedChat, onQueryChange, onTogglePin, onDeleteChat, onUndoDelete, onClose, onFinishClose, onNewChat, onOpenChat }) {
   const panelRef = useRef(null);
   const dragRef = useRef(null);
   const [dragging, setDragging] = useState(false);
@@ -245,34 +245,17 @@ function Sidebar({ closing, conversations, activeId, pinnedIds, query, workspace
           <div className="sidebar-greet"><strong>{greet.part}</strong><span>{greet.date}</span></div>
           <div className="sidebar-brand">ZousiX</div>
         </div>
-        <label className="sidebar-search"><SearchIcon /><input value={query} onChange={(event) => onQueryChange(event.target.value)} placeholder="Cari percakapan..." aria-label="Cari percakapan" /></label>
         <nav className="sidebar-sections" aria-label="Navigasi utama">
           <button className="sidebar-item" style={{ "--item-index": 0 }} type="button" onClick={() => { onNewChat(); onClose(); }}><SidebarIcon type="chat" /><span>Chat baru</span></button>
           <button className="sidebar-item" style={{ "--item-index": 1 }} type="button" onClick={onClose}><SidebarIcon type="code" /><span>Code</span></button>
         </nav>
-        <div className="sidebar-quick">
-          <div className="sidebar-block-title">Mulai cepat</div>
-          <div className="sidebar-quick-grid">{[
-            "Perbaiki bug di kode saya", "Buatkan portofolio desainer", "Buatkan landing page produk", "Jelaskan konsep + contoh kode"
-          ].map((label, i) => <button key={label} type="button" onClick={() => onQuickAction(i)}>{label}</button>)}</div>
-        </div>
+        <label className="sidebar-search"><SearchIcon /><input value={query} onChange={(event) => onQueryChange(event.target.value)} placeholder="Cari percakapan..." aria-label="Cari percakapan" /></label>
         <div className="sidebar-conversations">
           {pinned.length > 0 && <><div className="sidebar-conversations-heading">Disematkan</div>{pinned.map(renderChat)}</>}
           <div className="sidebar-conversations-heading">Percakapan</div>
           {recent.length ? recent.map(renderChat) : <p className="sidebar-empty">{q ? "Tidak ada percakapan yang cocok dengan pencarian." : "Belum ada percakapan"}</p>}
         </div>
         {deletedChat && <div className="sidebar-undo" role="status"><span>Percakapan dihapus</span><button type="button" onClick={onUndoDelete}>Urungkan</button></div>}
-        <div className="sidebar-workspace">
-          <div className="sidebar-block-title">Ruang Kerja AI</div>
-          <div className="sidebar-workspace-card">
-            <div className="sidebar-workspace-row"><span>Instruksi aktif</span><strong>{workspaceInfo ? `${workspaceInfo.sections.length} bagian` : "Memuat..."}</strong></div>
-            <div className="sidebar-workspace-row"><span>Mode desain</span><strong>{workspaceInfo?.modes?.length ? workspaceInfo.modes.join(" · ") : "—"}</strong></div>
-            <div className="sidebar-workspace-row"><span>Model</span><strong>{selectedModel ? selectedModel.name : "Belum dipilih"}</strong></div>
-            <div className="sidebar-workspace-meter"><i style={{ width: `${contextPercent ?? 0}%` }} /></div>
-            <div className="sidebar-workspace-row is-sub"><span>{contextPercent == null ? "Konteks belum tersedia" : `Sisa konteks ${contextPercent}%`}</span><span>{quota?.remainingRequests != null ? `Sisa request API ${new Intl.NumberFormat("id-ID").format(quota.remainingRequests)}` : "Kuota API: belum dilaporkan"}</span></div>
-            <button type="button" className="sidebar-workspace-button" onClick={onOpenLimit}>Lihat detail limit</button>
-          </div>
-        </div>
         <button className="sidebar-profile" type="button" aria-label="Profil pengguna" onClick={onClose}><span className="profile-avatar">E</span><span className="sidebar-profile-text"><strong>Z Ell</strong><small>Ruang kerja lokal</small></span></button>
       </aside>
     </div>
@@ -299,7 +282,6 @@ export default function App() {
   const [pinnedIds, setPinnedIds] = useState(() => { try { return JSON.parse(localStorage.getItem("zousix.pinned.v1") || "[]") || []; } catch { return []; } });
   const [deletedChat, setDeletedChat] = useState(null);
   const deleteTimerRef = useRef(null);
-  const [workspaceInfo, setWorkspaceInfo] = useState(null);
   const [atBottom, setAtBottom] = useState(true);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [availableModels, setAvailableModels] = useState(DEFAULT_MODELS);
@@ -519,10 +501,6 @@ export default function App() {
   }, [messages.length === 0]);
 
   useEffect(() => { try { localStorage.setItem("zousix.pinned.v1", JSON.stringify(pinnedIds)); } catch {} }, [pinnedIds]);
-  useEffect(() => {
-    if (!menuOpen || workspaceInfo) return;
-    fetch(`${API_BASE}/api/instructions`).then((r) => (r.ok ? r.json() : null)).then((data) => data && setWorkspaceInfo(data)).catch(() => {});
-  }, [menuOpen, workspaceInfo]);
 
   // Ambil sisa limit asli provider saat panel limit dibuka / model berganti.
   useEffect(() => {
@@ -563,14 +541,6 @@ export default function App() {
     setConversations((items) => [deletedChat, ...items.filter((item) => item.id !== deletedChat.id)]);
     setDeletedChat(null);
   };
-  const applyStarter = (text) => { setPrompt(text); setToolsOpen(false); setModelOpen(false); setFocused(true); closeSidebar(); requestAnimationFrame(() => inputRef.current?.focus()); };
-  const QUICK_ACTIONS = [
-    { label: "Perbaiki bug di kode saya", text: "Bantu perbaiki bug di kode saya. Ini kodenya:" },
-    { label: "Buatkan portofolio desainer", text: "Buatkan portofolio desainer identitas visual lengkap satu file HTML: nama besar sebagai hero, bukti visual karya di layar pertama, media proyek besar berselang-seling (bukan kotak abu), parallax kolase media yang benar, dan panel studi kasus. Terapkan playbook portofolio di instruksi." },
-    { label: "Buatkan landing page produk", text: "Buatkan landing page produk satu file HTML dengan tesis visual yang jelas, media produk dominan, satu momen utama, gerak scroll bervariasi, dan layout rapi di HP, tablet, dan desktop." },
-    { label: "Jelaskan konsep + contoh kode", text: "Jelaskan konsep ini dengan contoh kode yang bisa langsung jalan:" }
-  ];
-
   function closeSidebar() {
     if (menuClosing) return;
     setMenuClosing(true);
@@ -655,7 +625,9 @@ export default function App() {
         <span className="topbar-bg" aria-hidden="true" />
         {scrolled && !headerExpanded && <button className="topbar-restore" type="button" aria-label="Perbesar header — ketuk untuk membuka kembali" aria-expanded={false} title="Ketuk untuk memperbesar header" onClick={() => setHeaderExpanded(true)}><SparkMark /></button>}
         <button className="icon-button menu-button" type="button" aria-label="Buka sidebar" aria-expanded={menuOpen} onClick={() => { setMenuClosing(false); setMenuOpen(true); }}><MenuIcon /></button>
-        <div className={`conversation-indicator is-${indicatorMode}`} aria-live="polite">{indicatorMode === "typing" ? <ActivityDots /> : indicatorMode === "saved" ? <span className="indicator-title" key={activeTitle}>{activeTitle}</span> : <span className="indicator-avatar"><SparkMark /></span>}</div>
+        {scrolled && headerExpanded
+          ? <button className={`conversation-indicator is-${indicatorMode}`} type="button" aria-label="Tutup header — ketuk untuk mengecilkan lagi" aria-expanded="true" title="Ketuk untuk mengecilkan header" onClick={() => setHeaderExpanded(false)}>{indicatorMode === "typing" ? <ActivityDots /> : indicatorMode === "saved" ? <span className="indicator-title" key={activeTitle}>{activeTitle}</span> : <span className="indicator-avatar"><SparkMark /></span>}</button>
+          : <div className={`conversation-indicator is-${indicatorMode}`} aria-live="polite">{indicatorMode === "typing" ? <ActivityDots /> : indicatorMode === "saved" ? <span className="indicator-title" key={activeTitle}>{activeTitle}</span> : <span className="indicator-avatar"><SparkMark /></span>}</div>}
         <button className="limit-indicator-button" type="button" aria-label="Lihat sisa limit model" aria-expanded={limitOpen} onClick={() => scheduleDropdown(() => setLimitOpen((open) => !open))}><span className="limit-indicator-number">{contextPercent == null ? "—" : `${contextPercent}%`}</span><span className="limit-indicator-track"><i style={{ width: `${contextPercent ?? 0}%` }} /></span></button>
       </header>
 
@@ -693,7 +665,7 @@ export default function App() {
         </div>
       )}
 
-      {menuOpen && <Sidebar closing={menuClosing} conversations={conversations} activeId={activeConversationId} pinnedIds={pinnedIds} query={chatQuery} workspaceInfo={workspaceInfo} selectedModel={selectedModel} contextPercent={contextPercent} quota={providerQuota} deletedChat={deletedChat} onQueryChange={setChatQuery} onTogglePin={togglePin} onDeleteChat={requestDeleteChat} onUndoDelete={undoDeleteChat} onQuickAction={(i) => applyStarter(QUICK_ACTIONS[i].text)} onClose={closeSidebar} onFinishClose={() => { window.clearTimeout(sidebarCloseTimerRef.current); setMenuOpen(false); setMenuClosing(false); setChatQuery(""); }} onNewChat={startNewChat} onOpenChat={openConversation} onOpenLimit={() => { closeSidebar(); scheduleDropdown(() => setLimitOpen(true)); }} />}
+      {menuOpen && <Sidebar closing={menuClosing} conversations={conversations} activeId={activeConversationId} pinnedIds={pinnedIds} query={chatQuery} deletedChat={deletedChat} onQueryChange={setChatQuery} onTogglePin={togglePin} onDeleteChat={requestDeleteChat} onUndoDelete={undoDeleteChat} onClose={closeSidebar} onFinishClose={() => { window.clearTimeout(sidebarCloseTimerRef.current); setMenuOpen(false); setMenuClosing(false); setChatQuery(""); }} onNewChat={startNewChat} onOpenChat={openConversation} />}
 
       {fileViewer && (
         <div className={`file-viewer-backdrop${closing === "file" ? " is-closing" : ""}`} onClick={closeFileViewer}>
@@ -705,8 +677,7 @@ export default function App() {
         </div>
       )}
       <section ref={conversationRef} onClick={() => { if (modelOpen || toolsOpen) scheduleDropdown(() => { setModelOpen(false); setToolsOpen(false); }); }} onScroll={(event) => { const el = event.currentTarget; const nextScrolled = el.scrollTop > 72; if (nextScrolled !== scrolledRef.current) { scrolledRef.current = nextScrolled; setScrolled(nextScrolled); if (!nextScrolled) setHeaderExpanded(false); } wasAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64; setAtBottom(wasAtBottomRef.current); }} className={`conversation ${messages.length ? "has-messages" : "is-empty"}`}>
-        {messages.length === 0 ? <div className="welcome"><div className="welcome-symbol"><SparkMark /></div><h1>Mau mengerjakan apa hari ini?</h1><p className="welcome-greeting">Tulis tugasnya di bawah, atau mulai dari contoh ini.</p>
-          <div className="zx-starters">{["Bantu perbaiki bug di kode saya", "Buatkan halaman HTML sederhana", "Jelaskan sebuah konsep dengan contoh"].map((text, i) => <button key={text} type="button" style={{ "--i": i }} onClick={() => { setPrompt(text); inputRef.current?.focus(); }}>{text}</button>)}</div></div> :
+        {messages.length === 0 ? <div className="welcome"><div className="welcome-symbol"><SparkMark /></div><h1>Mau mengerjakan apa hari ini?</h1></div> :
           <div className="message-list">{messages.map((message, index) => message.role === "user"
             ? <article className="user-message" key={activeConversationId + index}>{message.content}</article>
             : <AssistantMessage key={activeConversationId + index} messageId={`${activeConversationId}:${index}`} content={message.content} streaming={sending && index === messages.length - 1} onOpenFile={openFileViewer} />)}</div>}
