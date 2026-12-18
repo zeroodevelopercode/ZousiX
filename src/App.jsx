@@ -296,6 +296,9 @@ export default function App() {
   const [limitOpen, setLimitOpen] = useState(false);
   const [limitSheetHeight, setLimitSheetHeight] = useState(54);
   const limitDragRef = useRef(null);
+  const [modelSheetHeight, setModelSheetHeight] = useState(58);
+  const [modelDragging, setModelDragging] = useState(false);
+  const modelDragRef = useRef(null);
   const dropdownTimerRef = useRef(null);
   const [fileViewer, setFileViewer] = useState(null);
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
@@ -365,10 +368,11 @@ export default function App() {
   }, [messages, sending, fileViewer]);
 
 
-  // Menutup menu saat tap di luar composer atau menekan Escape.
+  // Menutup menu lampiran saat tap di luar composer atau menekan Escape.
+  // Sheet model ditangani backdrop-nya sendiri agar animasi tutupnya halus.
   useEffect(() => {
     if (!toolsOpen && !modelOpen) return;
-    const close = () => { setToolsOpen(false); setModelOpen(false); };
+    const close = () => { setToolsOpen(false); if (modelOpen) closeModelSheet(); };
     const onPointerDown = (event) => { if (!dockRef.current?.contains(event.target)) close(); };
     const onKey = (event) => { if (event.key === "Escape") close(); };
     document.addEventListener("pointerdown", onPointerDown);
@@ -439,6 +443,34 @@ export default function App() {
   function openFileViewer(file) { window.clearTimeout(dropdownTimerRef.current); setClosing(""); setLimitOpen(false); setFileViewer({ ...file, view: file.language === "html" ? "preview" : "code" }); setFileMenuOpen(false); setFileSheetHeight(88); }
   function closeFileViewer() { animateOut("file", () => { setFileViewer(null); setFileMenuOpen(false); }); }
   function closeLimitSheet() { animateOut("limit", () => setLimitOpen(false)); }
+  function closeModelSheet() { animateOut("model", () => setModelOpen(false)); }
+  function chooseModel(item) {
+    setModel(item.key);
+    localStorage.setItem(MODEL_STORAGE_KEY, item.key);
+    closeModelSheet();
+  }
+  function handleModelDragStart(event) {
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    modelDragRef.current = { y: event.clientY, height: modelSheetHeight, delta: 0 };
+  }
+  function handleModelDragMove(event) {
+    if (!modelDragRef.current) return;
+    const delta = modelDragRef.current.y - event.clientY;
+    modelDragRef.current.delta = delta;
+    setModelDragging(true);
+    setModelSheetHeight(Math.max(34, Math.min(88, modelDragRef.current.height + delta / Math.max(1, window.innerHeight) * 100)));
+  }
+  function handleModelDragEnd() {
+    if (!modelDragRef.current) return;
+    const { delta, height } = modelDragRef.current;
+    modelDragRef.current = null;
+    setModelDragging(false);
+    if (delta < -95) { closeModelSheet(); return; }
+    if (delta > 75) { setModelSheetHeight(88); return; }
+    const stops = [42, 58, 88];
+    setModelSheetHeight(stops.reduce((best, value) => Math.abs(value - height) < Math.abs(best - height) ? value : best, stops[0]));
+  }
   function handleLimitDragStart(event) {
     event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -625,9 +657,11 @@ export default function App() {
         <span className="topbar-bg" aria-hidden="true" />
         {scrolled && !headerExpanded && <button className="topbar-restore" type="button" aria-label="Perbesar header — ketuk untuk membuka kembali" aria-expanded={false} title="Ketuk untuk memperbesar header" onClick={() => setHeaderExpanded(true)}><SparkMark /></button>}
         <button className="icon-button menu-button" type="button" aria-label="Buka sidebar" aria-expanded={menuOpen} onClick={() => { setMenuClosing(false); setMenuOpen(true); }}><MenuIcon /></button>
-        {scrolled && headerExpanded
-          ? <button className={`conversation-indicator is-${indicatorMode}`} type="button" aria-label="Tutup header — ketuk untuk mengecilkan lagi" aria-expanded="true" title="Ketuk untuk mengecilkan header" onClick={() => setHeaderExpanded(false)}>{indicatorMode === "typing" ? <ActivityDots /> : indicatorMode === "saved" ? <span className="indicator-title" key={activeTitle}>{activeTitle}</span> : <span className="indicator-avatar"><SparkMark /></span>}</button>
-          : <div className={`conversation-indicator is-${indicatorMode}`} aria-live="polite">{indicatorMode === "typing" ? <ActivityDots /> : indicatorMode === "saved" ? <span className="indicator-title" key={activeTitle}>{activeTitle}</span> : <span className="indicator-avatar"><SparkMark /></span>}</div>}
+        {scrolled
+          ? (headerExpanded
+            ? <button className={`conversation-indicator is-toggle is-${indicatorMode}`} type="button" aria-label="Tutup header — ketuk buletan untuk mengecilkan lagi" aria-expanded="true" title="Ketuk untuk mengecilkan header" onClick={() => setHeaderExpanded(false)}>{indicatorMode === "typing" ? <ActivityDots /> : indicatorMode === "saved" ? <span className="indicator-title" key={activeTitle}>{activeTitle}</span> : <span className="indicator-avatar"><SparkMark /></span>}</button>
+            : <div className={`conversation-indicator is-${indicatorMode}`} aria-live="polite">{indicatorMode === "typing" ? <ActivityDots /> : indicatorMode === "saved" ? <span className="indicator-title" key={activeTitle}>{activeTitle}</span> : <span className="indicator-avatar"><SparkMark /></span>}</div>)
+          : <button className={`conversation-indicator is-toggle is-${indicatorMode}`} type="button" aria-label="Perkecil header — ketuk buletan tengah" aria-expanded="false" title="Ketuk untuk mengecilkan header" onClick={() => { scrolledRef.current = true; setScrolled(true); setHeaderExpanded(false); }}>{indicatorMode === "typing" ? <ActivityDots /> : indicatorMode === "saved" ? <span className="indicator-title" key={activeTitle}>{activeTitle}</span> : <span className="indicator-avatar"><SparkMark /></span>}</button>}
         <button className="limit-indicator-button" type="button" aria-label="Lihat sisa limit model" aria-expanded={limitOpen} onClick={() => scheduleDropdown(() => setLimitOpen((open) => !open))}><span className="limit-indicator-number">{contextPercent == null ? "—" : `${contextPercent}%`}</span><span className="limit-indicator-track"><i style={{ width: `${contextPercent ?? 0}%` }} /></span></button>
       </header>
 
@@ -676,7 +710,7 @@ export default function App() {
           </section>
         </div>
       )}
-      <section ref={conversationRef} onClick={() => { if (modelOpen || toolsOpen) scheduleDropdown(() => { setModelOpen(false); setToolsOpen(false); }); }} onScroll={(event) => { const el = event.currentTarget; const nextScrolled = el.scrollTop > 72; if (nextScrolled !== scrolledRef.current) { scrolledRef.current = nextScrolled; setScrolled(nextScrolled); if (!nextScrolled) setHeaderExpanded(false); } wasAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64; setAtBottom(wasAtBottomRef.current); }} className={`conversation ${messages.length ? "has-messages" : "is-empty"}`}>
+      <section ref={conversationRef} onClick={() => { if (modelOpen) closeModelSheet(); if (toolsOpen) scheduleDropdown(() => setToolsOpen(false)); }} onScroll={(event) => { const el = event.currentTarget; const nextScrolled = el.scrollTop > 72; if (nextScrolled !== scrolledRef.current) { scrolledRef.current = nextScrolled; setScrolled(nextScrolled); if (!nextScrolled) setHeaderExpanded(false); } wasAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64; setAtBottom(wasAtBottomRef.current); }} className={`conversation ${messages.length ? "has-messages" : "is-empty"}`}>
         {messages.length === 0 ? <div className="welcome"><div className="welcome-symbol"><SparkMark /></div><h1>Mau mengerjakan apa hari ini?</h1></div> :
           <div className="message-list">{messages.map((message, index) => message.role === "user"
             ? <article className="user-message" key={activeConversationId + index}>{message.content}</article>
@@ -704,31 +738,46 @@ export default function App() {
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); if (prompt.trim()) sendMessage(event); }
           }} placeholder="Tulis pesan untuk ZousiX..." rows={1} aria-label="Pesan untuk ZousiX" />
         <div className="composer-model-wrap">
-          <button className="composer-model" type="button" aria-haspopup="listbox" aria-expanded={modelOpen} aria-label="Pilih model" tabIndex={composerOpen ? 0 : -1}
-            onClick={() => scheduleDropdown(() => { setToolsOpen(false); setModelOpen((open) => !open); })}>
+          <button className="composer-model" type="button" aria-haspopup="dialog" aria-expanded={modelOpen} aria-label="Pilih model" tabIndex={composerOpen ? 0 : -1}
+            onClick={() => scheduleDropdown(() => { setToolsOpen(false); setModelOpen(true); })}>
             <span>{selectedModel ? selectedModel.name : "Model belum tersedia"}</span><ChevronIcon />
           </button>
-          {modelOpen && (
-            <div className="model-popover" role="listbox" aria-label="Daftar model">
+
+        </div>
+        <button className="composer-send" type="submit" aria-label="Kirim pesan" disabled={!prompt.trim() || sending || !selectedModel}><SendIcon /></button>
+        </div>
+      </form>
+
+      {modelOpen && (
+        <div className={`model-sheet-backdrop${closing === "model" ? " is-closing" : ""}`} onClick={closeModelSheet}>
+          <section className={`model-sheet${modelDragging ? " is-dragging" : ""}`} style={{ height: `${modelSheetHeight}dvh` }} role="dialog" aria-modal="true" aria-label="Pilih model" onClick={(event) => event.stopPropagation()}>
+            <div className="model-sheet-handle" role="slider" aria-label="Geser untuk mengubah ukuran panel model" aria-valuemin={34} aria-valuemax={88} aria-valuenow={Math.round(modelSheetHeight)} onPointerDown={handleModelDragStart} onPointerMove={handleModelDragMove} onPointerUp={handleModelDragEnd} onPointerCancel={handleModelDragEnd} />
+            <div className="model-sheet-heading">
+              <div><span className="model-sheet-eyebrow">Model aktif</span><h2>Pilih model</h2></div>
+              <button className="settings-close" type="button" aria-label="Tutup panel model" onClick={closeModelSheet}>×</button>
+            </div>
+            <div className="model-sheet-current" aria-live="polite">
+              <span>{selectedModel ? selectedModel.name : "Model belum tersedia"}</span>
+              <small>{selectedModel?.providerName || "Pilih model untuk mulai chat"}</small>
+            </div>
+            <div className="model-sheet-list" role="listbox" aria-label="Daftar model">
               {[...new Set(availableModels.map((item) => item.provider))].map((providerId) => {
                 const providerModels = availableModels.filter((item) => item.provider === providerId);
                 const providerName = providerModels[0]?.providerName || ({ groq: "Groq", openrouter: "OpenRouter", opencode: "OpenCode Zen" }[providerId]);
                 return <div className="model-provider-group" key={providerId}>
                   <div className="model-provider-heading">{providerName}</div>
-                  {providerModels.map((item) => <button key={item.key} type="button" role="option" aria-selected={item.key === selectedModel?.key} aria-checked={item.key === selectedModel?.key} className="model-option"
-                    onClick={() => { setModel(item.key); localStorage.setItem(MODEL_STORAGE_KEY, item.key); setModelOpen(false); }}>
+                  {providerModels.map((item) => <button key={item.key} type="button" role="option" aria-selected={item.key === selectedModel?.key} aria-checked={item.key === selectedModel?.key} className="model-option" onClick={() => chooseModel(item)}>
                     <span className="zx-model-text"><strong>{item.name}</strong><small>{item.contextLimit ? `Konteks ${formatTokenCount(item.contextLimit)}` : providerName}</small></span>{item.key === selectedModel?.key && <CheckIcon />}
                   </button>)}
                   {!providerModels.length && <div className="model-provider-empty">{providerId === "opencode" ? "Model gratis hanya tersedia di aplikasi OpenCode" : providerId === "openrouter" ? "Tidak ada model gratis yang tersedia" : "Tidak ada model tersedia"}</div>}
                 </div>;
               })}
-              <div className="model-context-note">Riwayat percakapan ikut dikirim saat model diganti.</div>
+              {!availableModels.length && <p className="model-sheet-empty">Model belum tersedia. Periksa koneksi/backend lalu coba lagi.</p>}
             </div>
-          )}
+            <p className="model-sheet-note">Tarik panel ke bawah untuk menutup. Riwayat percakapan ikut dikirim saat model diganti.</p>
+          </section>
         </div>
-        <button className="composer-send" type="submit" aria-label="Kirim pesan" disabled={!prompt.trim() || sending || !selectedModel}><SendIcon /></button>
-        </div>
-      </form>
+      )}
     </main>
   );
 }
