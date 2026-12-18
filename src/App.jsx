@@ -101,18 +101,18 @@ function CopyButton({ text, label = "Salin" }) {
     <span aria-live="polite">{done ? "Tersalin" : label}</span>
   </button>;
 }
-function FileCard({ file, onOpen }) {
+function FileCard({ file, live = false, onOpen }) {
   const ext = file.filename.split(".").pop().toUpperCase();
   return <div className="zx-file">
     <button type="button" className="zx-file-open" onClick={() => onOpen(file)}>
       <span className="zx-file-paper" aria-hidden="true">{"</>"}</span>
-      <span className="zx-file-meta"><strong>{file.filename}</strong><small>Kode · {ext}</small></span>
+      <span className="zx-file-meta"><strong>{file.filename}</strong><small>{live ? <span className="zx-file-status"><i />Menulis kode</span> : `Kode · ${ext}`}</small></span>
     </button>
     <button type="button" className="zx-file-download" onClick={() => downloadFile(file.filename, file.code)}>Unduh</button>
   </div>;
 }
 
-function MessageContent({ content, onOpenFile }) {
+function MessageContent({ content, live = false, onOpenFile }) {
   const parts = [];
   const pattern = new RegExp("\\x60{3}([^\\n]*)\\n([\\s\\S]*?)(?:\\x60{3}|$)", "g");
   let cursor = 0;
@@ -132,23 +132,50 @@ function MessageContent({ content, onOpenFile }) {
   }
   if (cursor < content.length) parts.push({ type: "text", value: content.slice(cursor) });
   return <div className="message-content">{parts.map((part, index) => {
-    if (part.type === "html" || part.type === "file") return <FileCard key={index} file={{ filename: part.filename, code: part.code, language: part.type === "html" ? "html" : part.language }} onOpen={onOpenFile} />;
+    if (part.type === "html" || part.type === "file") return <FileCard key={index} live={live && index === parts.length - 1} file={{ filename: part.filename, code: part.code, language: part.type === "html" ? "html" : part.language }} onOpen={onOpenFile} />;
     if (part.type === "code") return <div className="zx-code" key={index}><div className="zx-code-head"><span>{part.language}</span><CopyButton text={part.code} /></div><pre><code>{part.code}</code></pre></div>;
     return <div className="message-prose" key={index}><MarkdownText value={part.value} /></div>;
   })}</div>;
 }
-function AssistantMessage({ content, streaming, onOpenFile }) {
-  const [count, setCount] = useState(() => streaming ? 0 : content.length);
+function ThumbUpIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21v-9H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h3m0 16h9.6a2 2 0 0 0 2-1.6l1.1-6A2 2 0 0 0 17.7 11H14l.7-3.6A2.4 2.4 0 0 0 12.4 5L7 12v9Z" /></svg>; }
+function ThumbDownIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(180 12 12)"><path d="M7 21v-9H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h3m0 16h9.6a2 2 0 0 0 2-1.6l1.1-6A2 2 0 0 0 17.7 11H14l.7-3.6A2.4 2.4 0 0 0 12.4 5L7 12v9Z" /></g></svg>; }
+const FEEDBACK_KEY = "zousix.feedback.v1";
+function loadFeedback() { try { return JSON.parse(localStorage.getItem(FEEDBACK_KEY) || "{}") || {}; } catch { return {}; } }
+function AssistantMessage({ content, streaming, messageId, onOpenFile }) {
+  const shownRef = useRef(streaming ? 0 : content.length);
+  const [shown, setShown] = useState(shownRef.current);
+  const [feedback, setFeedback] = useState(() => (messageId ? loadFeedback()[messageId] || "" : ""));
   useEffect(() => {
-    if (count >= content.length) return;
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const frame = requestAnimationFrame(() => setCount(still ? content.length : count + Math.max(1, Math.ceil((content.length - count) / 18))));
-    return () => cancelAnimationFrame(frame);
-  }, [count, content]);
-  const typing = streaming || count < content.length;
+    if (shownRef.current >= content.length) { if (shown !== content.length) setShown(content.length); return; }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { shownRef.current = content.length; setShown(content.length); return; }
+    let raf = 0; let last = performance.now();
+    const tick = (now) => {
+      const dt = Math.min(64, now - last); last = now;
+      const backlog = content.length - shownRef.current;
+      if (backlog <= 0) return;
+      // Mengalir mengikuti frame: backlog besar mengejar cepat, ekor kecil melambat halus.
+      const step = Math.max(1, Math.round(backlog * Math.min(.32, dt / 90)));
+      shownRef.current = Math.min(content.length, shownRef.current + step);
+      setShown(shownRef.current);
+      if (shownRef.current < content.length) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [content]);
+  const typing = streaming || shown < content.length;
+  const chooseFeedback = (value) => {
+    if (!messageId) return;
+    const next = feedback === value ? "" : value;
+    setFeedback(next);
+    try { const all = loadFeedback(); if (next) all[messageId] = next; else delete all[messageId]; localStorage.setItem(FEEDBACK_KEY, JSON.stringify(all)); } catch {}
+  };
   return <article className={`assistant-message${typing ? " is-typing" : ""}`}>
-    {content ? <MessageContent content={content.slice(0, count)} onOpenFile={onOpenFile} /> : <div className="zx-thinking"><SparkMark /><span>Sedang berpikir</span></div>}
-    {!typing && content && <div className="zx-actions"><CopyButton text={content} /></div>}
+    {content ? <MessageContent content={content.slice(0, shown)} live={typing} onOpenFile={onOpenFile} /> : <div className="zx-thinking"><SparkMark /><span>Sedang berpikir</span></div>}
+    {!typing && content && <div className="zx-actions">
+      <CopyButton text={content} />
+      <button type="button" className={`zx-vote${feedback === "like" ? " is-on" : ""}`} aria-pressed={feedback === "like"} aria-label="Jawaban ini membantu" title="Membantu" onClick={() => chooseFeedback("like")}><ThumbUpIcon /></button>
+      <button type="button" className={`zx-vote${feedback === "dislike" ? " is-on" : ""}`} aria-pressed={feedback === "dislike"} aria-label="Jawaban ini kurang membantu" title="Kurang membantu" onClick={() => chooseFeedback("dislike")}><ThumbDownIcon /></button>
+    </div>}
   </article>;
 }
 function PlusIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>; }
@@ -244,6 +271,7 @@ export default function App() {
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const [fileSheetHeight, setFileSheetHeight] = useState(88);
   const fileDragRef = useRef(null);
+  const fileCodeRef = useRef(null);
   const conversationRef = useRef(null);
   const wasAtBottomRef = useRef(true);
   const dockRef = useRef(null);
@@ -357,6 +385,13 @@ export default function App() {
       else localStorage.removeItem(ACTIVE_CHAT_KEY);
     } catch (error) { console.warn("Tidak dapat menyimpan percakapan lokal:", error); }
   }, [conversations, activeConversationId]);
+
+  // Realtime typing: saat file terbuka dan AI masih menulis, kode mengikuti ujung tulisan.
+  useEffect(() => {
+    if (!sending || !fileViewer) return;
+    const el = fileCodeRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [fileViewer?.code, sending, fileViewer]);
 
   function startNewChat() { if (sending) return; setActiveConversationId(""); setMessages([]); setPrompt(""); setToolsOpen(false); setModelOpen(false); setFocused(false); }
   function scheduleDropdown(action) { action(); }
@@ -556,9 +591,9 @@ export default function App() {
       {fileViewer && (
         <div className={`file-viewer-backdrop${closing === "file" ? " is-closing" : ""}`} onClick={closeFileViewer}>
           <section className={`file-viewer-sheet${fileDragging ? " is-dragging" : ""}`} style={{ height: `${fileSheetHeight}dvh` }} role="dialog" aria-modal="true" aria-label={`File ${fileViewer.filename}`} onClick={(event) => event.stopPropagation()}>
-            <div className="file-viewer-toolbar"><button className="file-viewer-more" type="button" aria-label="Menu file" onClick={() => setFileMenuOpen((open) => !open)}>•••</button><span className="file-viewer-handle" role="slider" aria-label="Tarik ke bawah untuk menutup panel kode" aria-valuemin={45} aria-valuemax={96} aria-valuenow={Math.round(fileSheetHeight)} onPointerDown={handleFileDragStart} onPointerMove={handleFileDragMove} onPointerUp={handleFileDragEnd} onPointerCancel={handleFileDragEnd} /><strong className="file-viewer-top-name">{fileViewer.filename}</strong></div>
+            <div className="file-viewer-toolbar"><button className="file-viewer-more" type="button" aria-label="Menu file" onClick={() => setFileMenuOpen((open) => !open)}>•••</button><span className="file-viewer-handle" role="slider" aria-label="Tarik ke bawah untuk menutup panel kode" aria-valuemin={45} aria-valuemax={96} aria-valuenow={Math.round(fileSheetHeight)} onPointerDown={handleFileDragStart} onPointerMove={handleFileDragMove} onPointerUp={handleFileDragEnd} onPointerCancel={handleFileDragEnd} /><strong className="file-viewer-top-name">{fileViewer.filename}</strong>{sending && <span className="zx-live-dot" aria-label="AI sedang menulis kode ini">Menulis</span>}</div>
             {fileMenuOpen && <div className="file-viewer-menu"><CopyButton text={fileViewer.code} /><button type="button" onClick={() => { downloadFile(fileViewer.filename, fileViewer.code); setFileMenuOpen(false); }}>Unduh file</button>{fileViewer.language === "html" && <button type="button" onClick={() => { setFileViewer((current) => ({ ...current, view: current.view === "preview" ? "code" : "preview" })); setFileMenuOpen(false); }}>{fileViewer.view === "preview" ? "Lihat kode" : "Lihat preview"}</button>}</div>}
-            {fileViewer.language === "html" && fileViewer.view !== "code" ? <iframe className="file-viewer-preview" title={fileViewer.filename + " preview"} sandbox="allow-scripts allow-forms" srcDoc={fileViewer.code} /> : <pre className="file-viewer-code"><code>{fileViewer.code}</code></pre>}
+            {fileViewer.language === "html" && fileViewer.view !== "code" ? <iframe className="file-viewer-preview" title={fileViewer.filename + " preview"} sandbox="allow-scripts allow-forms" srcDoc={fileViewer.code} /> : <pre ref={fileCodeRef} className="file-viewer-code"><code>{fileViewer.code}</code>{sending && <span className="zx-code-caret" aria-hidden="true" />}</pre>}
           </section>
         </div>
       )}
@@ -567,7 +602,7 @@ export default function App() {
           <div className="zx-starters">{["Bantu perbaiki bug di kode saya", "Buatkan halaman HTML sederhana", "Jelaskan sebuah konsep dengan contoh"].map((text, i) => <button key={text} type="button" style={{ "--i": i }} onClick={() => { setPrompt(text); inputRef.current?.focus(); }}>{text}</button>)}</div></div> :
           <div className="message-list">{messages.map((message, index) => message.role === "user"
             ? <article className="user-message" key={activeConversationId + index}>{message.content}</article>
-            : <AssistantMessage key={activeConversationId + index} content={message.content} streaming={sending && index === messages.length - 1} onOpenFile={openFileViewer} />)}</div>}
+            : <AssistantMessage key={activeConversationId + index} messageId={`${activeConversationId}:${index}`} content={message.content} streaming={sending && index === messages.length - 1} onOpenFile={openFileViewer} />)}</div>}
       </section>
 
       <form
