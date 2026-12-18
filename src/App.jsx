@@ -188,32 +188,39 @@ function prettyModel(id) {
 }
 function SendIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6" /></svg>; }
 function SparkMark() { return <svg viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="M32 7c8 10 8 17 0 25C24 24 24 17 32 7Z" /><path d="M57 32c-10 8-17 8-25 0 8-8 15-8 25 0Z" /><path d="M32 57c-8-10-8-17 0-25 8 8 8 15 0 25Z" /><path d="M7 32c10-8 17-8 25 0-8 8-15 8-25 0Z" /><path d="M32 25v14M25 32h14" opacity=".7" /></g></svg>; }
-function Sidebar({ closing, conversations, activeId, onClose, onFinishClose, onNewChat, onOpenChat }) {
+function StarIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.6 2.5 5.1 5.6.7-4.1 3.9 1.1 5.5L12 16.1l-5.1 2.7L8 13.3 3.9 9.4l5.6-.7L12 3.6Z" /></svg>; }
+function PinIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l1 7 3 3v2H5v-2l3-3 1-7Z" /><path d="M12 16v5" /></svg>; }
+function TrashIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m3 0-1 13a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1L6 7m5 4v6m4-6v6" /></svg>; }
+function SearchIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.8-3.8" /></svg>; }
+function greetNow() {
+  const now = new Date(); const h = now.getHours();
+  const part = h < 11 ? "Selamat pagi" : h < 15 ? "Selamat siang" : h < 19 ? "Selamat sore" : "Selamat malam";
+  const date = new Intl.DateTimeFormat("id-ID", { weekday: "long", day: "numeric", month: "long" }).format(now);
+  return { part, date };
+}
+function Sidebar({ closing, conversations, activeId, pinnedIds, query, workspaceInfo, selectedModel, contextPercent, quota, deletedChat, onQueryChange, onTogglePin, onDeleteChat, onUndoDelete, onQuickAction, onClose, onFinishClose, onNewChat, onOpenChat, onOpenLimit }) {
   const panelRef = useRef(null);
   const dragRef = useRef(null);
   const [dragging, setDragging] = useState(false);
-  const handleDragStart = (event) => {
-    if (event.pointerType === "mouse") return;
-    dragRef.current = { x: event.clientX, y: event.clientY, active: false };
-  };
+  const greet = greetNow();
+  const q = query.trim().toLowerCase();
+  const filtered = q ? conversations.filter((chat) => String(chat.title || "").toLowerCase().includes(q)) : conversations;
+  const pinned = filtered.filter((chat) => pinnedIds.includes(chat.id));
+  const recent = filtered.filter((chat) => !pinnedIds.includes(chat.id));
+  const handleDragStart = (event) => { if (event.pointerType === "mouse") return; dragRef.current = { x: event.clientX, y: event.clientY, active: false }; };
   const handleDragMove = (event) => {
-    const drag = dragRef.current;
-    const panel = panelRef.current;
+    const drag = dragRef.current; const panel = panelRef.current;
     if (!drag || !panel) return;
-    const dx = event.clientX - drag.x;
-    const dy = event.clientY - drag.y;
+    const dx = event.clientX - drag.x; const dy = event.clientY - drag.y;
     if (!drag.active) {
       if (Math.abs(dy) > 9 && Math.abs(dy) > Math.abs(dx)) { dragRef.current = null; return; }
       if (dx > -9) return;
-      drag.active = true;
-      setDragging(true);
-      panel.setPointerCapture?.(event.pointerId);
+      drag.active = true; setDragging(true); panel.setPointerCapture?.(event.pointerId);
     }
     panel.style.transform = `translateX(${Math.min(0, dx)}px)`;
   };
   const handleDragEnd = (event) => {
-    const drag = dragRef.current;
-    const panel = panelRef.current;
+    const drag = dragRef.current; const panel = panelRef.current;
     dragRef.current = null;
     if (!drag?.active || !panel) return;
     setDragging(false);
@@ -221,19 +228,52 @@ function Sidebar({ closing, conversations, activeId, onClose, onFinishClose, onN
     panel.style.transform = "";
     if (dx < -70) onClose();
   };
+  const renderChat = (chat) => (
+    <div key={chat.id} className={"sidebar-chat-row" + (chat.id === activeId ? " is-active" : "")}>
+      <button type="button" className="sidebar-chat-open" onClick={() => onOpenChat(chat)}><span>{chat.title || "Percakapan baru"}</span></button>
+      <button type="button" className={"sidebar-chat-tool" + (pinnedIds.includes(chat.id) ? " is-on" : "")} aria-label={pinnedIds.includes(chat.id) ? "Lepas sematan" : "Sematkan percakapan"} title={pinnedIds.includes(chat.id) ? "Lepas sematan" : "Sematkan"} onClick={() => onTogglePin(chat.id)}><PinIcon /></button>
+      <button type="button" className="sidebar-chat-tool is-danger" aria-label="Hapus percakapan" title="Hapus" onClick={() => onDeleteChat(chat)}><TrashIcon /></button>
+    </div>
+  );
   return (
     <div className={`sidebar-layer${closing ? " is-closing" : ""}`} onClick={onClose}>
       <aside ref={panelRef} className={`sidebar-panel${dragging ? " is-dragging" : ""}`} role="dialog" aria-modal="true" aria-label="Menu ZousiX"
         onClick={(event) => event.stopPropagation()}
         onAnimationEnd={(event) => { if (closing && event.target === event.currentTarget) onFinishClose(); }}
         onPointerDown={handleDragStart} onPointerMove={handleDragMove} onPointerUp={handleDragEnd} onPointerCancel={handleDragEnd}>
-        <div className="sidebar-brand">ZousiX</div>
+        <div className="sidebar-head">
+          <div className="sidebar-greet"><strong>{greet.part}</strong><span>{greet.date}</span></div>
+          <div className="sidebar-brand">ZousiX</div>
+        </div>
+        <label className="sidebar-search"><SearchIcon /><input value={query} onChange={(event) => onQueryChange(event.target.value)} placeholder="Cari percakapan..." aria-label="Cari percakapan" /></label>
         <nav className="sidebar-sections" aria-label="Navigasi utama">
           <button className="sidebar-item" style={{ "--item-index": 0 }} type="button" onClick={() => { onNewChat(); onClose(); }}><SidebarIcon type="chat" /><span>Chat baru</span></button>
           <button className="sidebar-item" style={{ "--item-index": 1 }} type="button" onClick={onClose}><SidebarIcon type="code" /><span>Code</span></button>
         </nav>
-        <div className="sidebar-conversations"><div className="sidebar-conversations-heading">Percakapan</div>{conversations.length ? conversations.map((chat) => <button key={chat.id} type="button" className={"sidebar-conversation" + (chat.id === activeId ? " is-active" : "")} onClick={() => onOpenChat(chat)}><span>{chat.title || "Percakapan baru"}</span></button>) : <p className="sidebar-empty">Belum ada percakapan</p>}</div>
-        <button className="sidebar-profile" type="button" aria-label="Profil pengguna" onClick={onClose}><span className="profile-avatar">E</span></button>
+        <div className="sidebar-quick">
+          <div className="sidebar-block-title">Mulai cepat</div>
+          <div className="sidebar-quick-grid">{[
+            "Perbaiki bug di kode saya", "Buatkan portofolio desainer", "Buatkan landing page produk", "Jelaskan konsep + contoh kode"
+          ].map((label, i) => <button key={label} type="button" onClick={() => onQuickAction(i)}>{label}</button>)}</div>
+        </div>
+        <div className="sidebar-conversations">
+          {pinned.length > 0 && <><div className="sidebar-conversations-heading">Disematkan</div>{pinned.map(renderChat)}</>}
+          <div className="sidebar-conversations-heading">Percakapan</div>
+          {recent.length ? recent.map(renderChat) : <p className="sidebar-empty">{q ? "Tidak ada percakapan yang cocok dengan pencarian." : "Belum ada percakapan"}</p>}
+        </div>
+        {deletedChat && <div className="sidebar-undo" role="status"><span>Percakapan dihapus</span><button type="button" onClick={onUndoDelete}>Urungkan</button></div>}
+        <div className="sidebar-workspace">
+          <div className="sidebar-block-title">Ruang Kerja AI</div>
+          <div className="sidebar-workspace-card">
+            <div className="sidebar-workspace-row"><span>Instruksi aktif</span><strong>{workspaceInfo ? `${workspaceInfo.sections.length} bagian` : "Memuat..."}</strong></div>
+            <div className="sidebar-workspace-row"><span>Mode desain</span><strong>{workspaceInfo?.modes?.length ? workspaceInfo.modes.join(" · ") : "—"}</strong></div>
+            <div className="sidebar-workspace-row"><span>Model</span><strong>{selectedModel ? selectedModel.name : "Belum dipilih"}</strong></div>
+            <div className="sidebar-workspace-meter"><i style={{ width: `${contextPercent ?? 0}%` }} /></div>
+            <div className="sidebar-workspace-row is-sub"><span>{contextPercent == null ? "Konteks belum tersedia" : `Sisa konteks ${contextPercent}%`}</span><span>{quota?.remainingRequests != null ? `Sisa request API ${new Intl.NumberFormat("id-ID").format(quota.remainingRequests)}` : "Kuota API: belum dilaporkan"}</span></div>
+            <button type="button" className="sidebar-workspace-button" onClick={onOpenLimit}>Lihat detail limit</button>
+          </div>
+        </div>
+        <button className="sidebar-profile" type="button" aria-label="Profil pengguna" onClick={onClose}><span className="profile-avatar">E</span><span className="sidebar-profile-text"><strong>Z Ell</strong><small>Ruang kerja lokal</small></span></button>
       </aside>
     </div>
   );
@@ -255,6 +295,12 @@ export default function App() {
   const [messages, setMessages] = useState(() => { try { const saved = JSON.parse(localStorage.getItem(CHAT_STORAGE_KEY) || "[]"); const activeId = localStorage.getItem(ACTIVE_CHAT_KEY); return Array.isArray(saved) ? (saved.find((chat) => chat.id === activeId)?.messages || []) : []; } catch { return []; } });
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuClosing, setMenuClosing] = useState(false);
+  const [chatQuery, setChatQuery] = useState("");
+  const [pinnedIds, setPinnedIds] = useState(() => { try { return JSON.parse(localStorage.getItem("zousix.pinned.v1") || "[]") || []; } catch { return []; } });
+  const [deletedChat, setDeletedChat] = useState(null);
+  const deleteTimerRef = useRef(null);
+  const [workspaceInfo, setWorkspaceInfo] = useState(null);
+  const [atBottom, setAtBottom] = useState(true);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [availableModels, setAvailableModels] = useState(DEFAULT_MODELS);
   const [model, setModel] = useState(() => localStorage.getItem(MODEL_STORAGE_KEY) || "");
@@ -472,6 +518,12 @@ export default function App() {
     return () => observer.disconnect();
   }, [messages.length === 0]);
 
+  useEffect(() => { try { localStorage.setItem("zousix.pinned.v1", JSON.stringify(pinnedIds)); } catch {} }, [pinnedIds]);
+  useEffect(() => {
+    if (!menuOpen || workspaceInfo) return;
+    fetch(`${API_BASE}/api/instructions`).then((r) => (r.ok ? r.json() : null)).then((data) => data && setWorkspaceInfo(data)).catch(() => {});
+  }, [menuOpen, workspaceInfo]);
+
   // Ambil sisa limit asli provider saat panel limit dibuka / model berganti.
   useEffect(() => {
     if (!limitOpen || !selectedModel?.provider) return;
@@ -496,6 +548,29 @@ export default function App() {
       setModel(saved && catalog.some((item) => item.key === saved) ? saved : (catalog[0]?.key || ""));
     }).catch(() => {});
   }, []);
+  const togglePin = (chatId) => setPinnedIds((ids) => ids.includes(chatId) ? ids.filter((id) => id !== chatId) : [chatId, ...ids]);
+  const requestDeleteChat = (chat) => {
+    window.clearTimeout(deleteTimerRef.current);
+    setDeletedChat(chat);
+    setConversations((items) => items.filter((item) => item.id !== chat.id));
+    setPinnedIds((ids) => ids.filter((id) => id !== chat.id));
+    if (chat.id === activeConversationId) { setActiveConversationId(""); setMessages([]); }
+    deleteTimerRef.current = window.setTimeout(() => setDeletedChat(null), 5000);
+  };
+  const undoDeleteChat = () => {
+    if (!deletedChat) return;
+    window.clearTimeout(deleteTimerRef.current);
+    setConversations((items) => [deletedChat, ...items.filter((item) => item.id !== deletedChat.id)]);
+    setDeletedChat(null);
+  };
+  const applyStarter = (text) => { setPrompt(text); setToolsOpen(false); setModelOpen(false); setFocused(true); closeSidebar(); requestAnimationFrame(() => inputRef.current?.focus()); };
+  const QUICK_ACTIONS = [
+    { label: "Perbaiki bug di kode saya", text: "Bantu perbaiki bug di kode saya. Ini kodenya:" },
+    { label: "Buatkan portofolio desainer", text: "Buatkan portofolio desainer identitas visual lengkap satu file HTML: nama besar sebagai hero, bukti visual karya di layar pertama, media proyek besar berselang-seling (bukan kotak abu), parallax kolase media yang benar, dan panel studi kasus. Terapkan playbook portofolio di instruksi." },
+    { label: "Buatkan landing page produk", text: "Buatkan landing page produk satu file HTML dengan tesis visual yang jelas, media produk dominan, satu momen utama, gerak scroll bervariasi, dan layout rapi di HP, tablet, dan desktop." },
+    { label: "Jelaskan konsep + contoh kode", text: "Jelaskan konsep ini dengan contoh kode yang bisa langsung jalan:" }
+  ];
+
   function closeSidebar() {
     if (menuClosing) return;
     setMenuClosing(true);
@@ -618,7 +693,7 @@ export default function App() {
         </div>
       )}
 
-      {menuOpen && <Sidebar closing={menuClosing} conversations={conversations} activeId={activeConversationId} onClose={closeSidebar} onFinishClose={() => { window.clearTimeout(sidebarCloseTimerRef.current); setMenuOpen(false); setMenuClosing(false); }} onNewChat={startNewChat} onOpenChat={openConversation} />}
+      {menuOpen && <Sidebar closing={menuClosing} conversations={conversations} activeId={activeConversationId} pinnedIds={pinnedIds} query={chatQuery} workspaceInfo={workspaceInfo} selectedModel={selectedModel} contextPercent={contextPercent} quota={providerQuota} deletedChat={deletedChat} onQueryChange={setChatQuery} onTogglePin={togglePin} onDeleteChat={requestDeleteChat} onUndoDelete={undoDeleteChat} onQuickAction={(i) => applyStarter(QUICK_ACTIONS[i].text)} onClose={closeSidebar} onFinishClose={() => { window.clearTimeout(sidebarCloseTimerRef.current); setMenuOpen(false); setMenuClosing(false); setChatQuery(""); }} onNewChat={startNewChat} onOpenChat={openConversation} onOpenLimit={() => { closeSidebar(); scheduleDropdown(() => setLimitOpen(true)); }} />}
 
       {fileViewer && (
         <div className={`file-viewer-backdrop${closing === "file" ? " is-closing" : ""}`} onClick={closeFileViewer}>
@@ -629,13 +704,14 @@ export default function App() {
           </section>
         </div>
       )}
-      <section ref={conversationRef} onClick={() => { if (modelOpen || toolsOpen) scheduleDropdown(() => { setModelOpen(false); setToolsOpen(false); }); }} onScroll={(event) => { const el = event.currentTarget; const nextScrolled = el.scrollTop > 72; if (nextScrolled !== scrolledRef.current) { scrolledRef.current = nextScrolled; setScrolled(nextScrolled); if (!nextScrolled) setHeaderExpanded(false); } wasAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64; }} className={`conversation ${messages.length ? "has-messages" : "is-empty"}`}>
+      <section ref={conversationRef} onClick={() => { if (modelOpen || toolsOpen) scheduleDropdown(() => { setModelOpen(false); setToolsOpen(false); }); }} onScroll={(event) => { const el = event.currentTarget; const nextScrolled = el.scrollTop > 72; if (nextScrolled !== scrolledRef.current) { scrolledRef.current = nextScrolled; setScrolled(nextScrolled); if (!nextScrolled) setHeaderExpanded(false); } wasAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64; setAtBottom(wasAtBottomRef.current); }} className={`conversation ${messages.length ? "has-messages" : "is-empty"}`}>
         {messages.length === 0 ? <div className="welcome"><div className="welcome-symbol"><SparkMark /></div><h1>Mau mengerjakan apa hari ini?</h1><p className="welcome-greeting">Tulis tugasnya di bawah, atau mulai dari contoh ini.</p>
           <div className="zx-starters">{["Bantu perbaiki bug di kode saya", "Buatkan halaman HTML sederhana", "Jelaskan sebuah konsep dengan contoh"].map((text, i) => <button key={text} type="button" style={{ "--i": i }} onClick={() => { setPrompt(text); inputRef.current?.focus(); }}>{text}</button>)}</div></div> :
           <div className="message-list">{messages.map((message, index) => message.role === "user"
             ? <article className="user-message" key={activeConversationId + index}>{message.content}</article>
             : <AssistantMessage key={activeConversationId + index} messageId={`${activeConversationId}:${index}`} content={message.content} streaming={sending && index === messages.length - 1} onOpenFile={openFileViewer} />)}</div>}
       </section>
+      {messages.length > 0 && !atBottom && <button type="button" className="jump-bottom" aria-label="Ke pesan terbaru" onClick={() => { const box = conversationRef.current; if (box) box.scrollTo({ top: box.scrollHeight, behavior: "smooth" }); }}>↓ Terbaru</button>}
 
       <form
         ref={dockRef}

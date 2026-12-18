@@ -154,6 +154,15 @@ app.get("/api/quota", (req, res) => {
   if (!providers[provider]) return res.status(400).json({ error: "Provider tidak dikenal." });
   res.json({ provider, name: providers[provider].name, quota: getProviderQuota(provider) });
 });
+// Ringkasan instruksi aktif untuk panel "Ruang Kerja" di sidebar (bukan isi penuh; file asli tetap di root).
+app.get("/api/instructions", async (_req, res) => {
+  try {
+    const content = await readFile(instructionsFile, "utf8");
+    const sections = content.split("\n").filter((line) => /^##\s+\d+\.\s+/.test(line)).map((line) => line.replace(/^##\s+/, "").trim()).slice(0, 8);
+    const hasMode = (name) => new RegExp(`\\*\\*${name}\\s*\\(`, "i").test(content);
+    res.json({ sections, modes: ["LUX", "GLASS", "MINIMAL", "BOLD"].filter(hasMode), chars: content.length, updatedAt: new Date().toISOString() });
+  } catch { res.json({ sections: [], modes: [], chars: 0, updatedAt: null }); }
+});
 function getProviderSettings(req) {
   const provider = String(req.body?.provider || "");
   const model = String(req.body?.model || "").trim();
