@@ -176,14 +176,64 @@ function buildRepairMessage(violations) {
   ].join("\n");
 }
 
+function mcpProviders() {
+  return [
+    {
+      id: "github",
+      name: "GitHub",
+      kind: "Repository & code hosting",
+      auth: "Personal Access Token / OAuth",
+      capabilities: ["Repositories", "Issues & pull requests", "Actions"],
+      connected: Boolean(process.env.GITHUB_TOKEN || process.env.GITHUB_PERSONAL_ACCESS_TOKEN),
+      endpoint: null
+    },
+    {
+      id: "vercel",
+      name: "Vercel",
+      kind: "Deployment & hosting",
+      auth: "Access Token / OAuth",
+      capabilities: ["Projects", "Deployments", "Domains & environment"],
+      connected: Boolean(process.env.VERCEL_TOKEN),
+      endpoint: null
+    },
+    {
+      id: "expo",
+      name: "Expo",
+      kind: "React Native & mobile apps",
+      auth: "Expo Access Token",
+      capabilities: ["Projects", "EAS builds", "Updates & submissions"],
+      connected: Boolean(process.env.EXPO_TOKEN),
+      endpoint: null
+    },
+    {
+      id: "godot-android",
+      name: "Godot Engine · Android",
+      kind: "Game development & Android export",
+      auth: "Project path / local bridge",
+      capabilities: ["Project files", "Android export", "Build pipeline"],
+      connected: Boolean(process.env.GODOT_PROJECT_PATH || process.env.GODOT_MCP_URL),
+      endpoint: process.env.GODOT_MCP_URL || null
+    }
+  ];
+}
+
 app.get("/health", (_req, res) => res.json({ ok: true, service: "zousix-api" }));
 // Status MCP dibangun server-side dari konfigurasi nyata. Belum ada server MCP
 // yang didefinisikan operator, jadi daftarnya secara jujur kosong (bukan contoh palsu).
 app.get("/api/mcp", (_req, res) => {
+  const providers = mcpProviders();
   res.json({
-    servers: [],
+    providers,
+    servers: providers.filter((provider) => provider.connected).map((provider) => ({
+      id: provider.id,
+      name: provider.name,
+      transport: "MCP provider",
+      connected: true
+    })),
     runtimeReady: true,
-    note: "Belum ada MCP server yang dikonfigurasi di backend ZousiX."
+    note: providers.some((provider) => provider.connected)
+      ? "Provider berikut terbaca dari konfigurasi backend. Kredensial tidak pernah dikirim ke browser."
+      : "Provider MCP sudah tersedia di katalog. Tambahkan token/path resminya di backend agar statusnya terhubung; kredensial tidak disimpan di browser."
   });
 });
 async function getCatalog(providerId) {

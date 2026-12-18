@@ -270,64 +270,100 @@ function SidebarIcon({ type }) {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5-6 7 6 7m8-14 6 7-6 7m-2-16-4 18" /></svg>;
 }
 
+function ProviderMark({ id }) {
+  if (id === "github") return <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 .7a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.5-1.4-1.3-1.7-1.3-1.7-1.1-.8.1-.8.1-.8 1.2.1 1.9 1.3 1.9 1.3 1.1 1.9 2.9 1.3 3.6 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.4-5.5-6 0-1.3.5-2.4 1.2-3.2 0-.3-.5-1.6.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.8 18.3 5 18.3 5c.6 1.6.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.7-5.5 6 .4.3.8.9.8 1.9v2.8c0 .3.2.7.8.6A12 12 0 0 0 12 .7Z"/></svg>;
+  if (id === "vercel") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4 9 16H3l9-16Z"/></svg>;
+  if (id === "expo") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19c2-1 3.2-2.6 4-5.2C8.8 11 10.2 6.8 12 3c1.8 3.8 3.2 8 4 10.8.8 2.6 2 4.2 4 5.2-2.8.7-5.4 1-8 1s-5.2-.3-8-1Z"/><path d="M8.5 19c1.2-1.2 2.3-3 3.5-5.5 1.2 2.5 2.3 4.3 3.5 5.5"/></svg>;
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8.5C7 5.5 9.2 3.5 12 3.5S17 5.5 17 8.5c1.9.8 3 2.4 3 4.5 0 3-2.2 5-5 5-.8 1.1-1.8 1.7-3 1.7S9.8 19.1 9 18c-2.8 0-5-2-5-5 0-2.1 1.1-3.7 3-4.5Z"/><circle cx="9.2" cy="11" r=".7" fill="currentColor" stroke="none"/><circle cx="14.8" cy="11" r=".7" fill="currentColor" stroke="none"/><path d="M9.5 14.2c.8.5 1.6.7 2.5.7s1.7-.2 2.5-.7"/></svg>;
+}
+
 function McpPage({ onClose }) {
   const [data, setData] = useState(null);
-  const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const load = () => {
+  const [error, setError] = useState("");
+  const [connectingId, setConnectingId] = useState("");
+
+  const load = useCallback(() => {
     setLoading(true);
     setError("");
     fetch(`${API_BASE}/api/mcp`)
-      .then((response) => response.ok ? response.json() : Promise.reject(new Error("Backend MCP tidak merespons")))
+      .then((response) => response.ok ? response.json() : Promise.reject(new Error("Backend tidak merespons")))
       .then((payload) => setData(payload))
-      .catch((err) => setError(err.message))
+      .catch((err) => setError(err.message || "Gagal memuat MCP tools"))
       .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+  const providers = Array.isArray(data?.providers) ? data.providers : [];
+
+  const connectProvider = (provider) => {
+    setConnectingId(provider.id);
+    fetch(`${API_BASE}/api/mcp`)
+      .then((response) => response.ok ? response.json() : Promise.reject(new Error("Backend tidak merespons")))
+      .then((payload) => {
+        setData(payload);
+        const current = (payload.providers || []).find((item) => item.id === provider.id);
+        if (!current?.connected) setError(`${provider.name} belum terhubung. Tambahkan kredensial resminya di backend, bukan di browser.`);
+      })
+      .catch((err) => setError(err.message || "Koneksi provider gagal diperiksa"))
+      .finally(() => setConnectingId(""));
   };
-  useEffect(load, []);
-  const servers = Array.isArray(data?.servers) ? data.servers : [];
+
   return (
     <div className="mcp-layer">
-      <section className="mcp-page" role="dialog" aria-modal="true" aria-label="Halaman MCP">
+      <section className="mcp-page" role="dialog" aria-modal="true" aria-label="Halaman MCP Tools">
         <header className="mcp-topbar">
-          <button className="mcp-back" type="button" onClick={onClose} aria-label="Kembali ke chat"><span aria-hidden="true">←</span></button>
-          <div className="mcp-title"><span>Integrasi</span><h1>MCP</h1></div>
-          <button className="mcp-refresh" type="button" onClick={load} disabled={loading}>{loading ? "Memuat" : "Segarkan"}</button>
+          <button className="mcp-back" type="button" onClick={onClose} aria-label="Kembali ke chat">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>
+            <span>Kembali</span>
+          </button>
+          <button className="mcp-refresh" type="button" onClick={load} disabled={loading} aria-label="Segarkan status MCP tools">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v5h-5"/></svg>
+            <span>{loading ? "Memuat" : "Segarkan"}</span>
+          </button>
         </header>
 
-        <div className="mcp-hero">
-          <span className="mcp-hero-icon"><McpIcon /></span>
-          <div><strong>Model Context Protocol</strong><p>Hubungkan ZousiX ke tools dan data eksternal lewat server MCP.</p></div>
-        </div>
-
-        <div className="mcp-status-grid">
-          <div><span>Status halaman</span><strong>{loading ? "Memeriksa..." : error ? "Tidak terhubung" : "Siap"}</strong></div>
-          <div><span>Server terhubung</span><strong>{servers.length}</strong></div>
-          <div><span>Runtime backend</span><strong>{data?.runtimeReady ? "Aktif" : "Belum siap"}</strong></div>
-        </div>
-
-        {error && <div className="mcp-alert" role="alert"><strong>Koneksi backend bermasalah.</strong><span>{error}</span><button type="button" onClick={load}>Coba lagi</button></div>}
-
-        <div className="mcp-section-head"><div><span>Daftar server</span><h2>Server MCP</h2></div><span className="mcp-count">{servers.length} server</span></div>
-        {loading ? <div className="mcp-loading"><i /><i /><i /></div> : servers.length ? (
-          <div className="mcp-server-list">{servers.map((server) => (
-            <article className="mcp-server-card" key={server.id || server.name}>
-              <span className="mcp-server-icon"><McpIcon /></span>
-              <div><strong>{server.name}</strong><small>{server.transport || "MCP server"}</small></div>
-              <span className={`mcp-server-state${server.connected ? " is-on" : ""}`}>{server.connected ? "Terhubung" : "Offline"}</span>
-            </article>
-          ))}</div>
-        ) : (
-          <div className="mcp-empty">
-            <span><McpIcon /></span>
-            <h3>Belum ada server MCP</h3>
-            <p>Backend belum dikonfigurasi dengan server MCP. Halaman ini tidak menampilkan server contoh palsu; daftar akan terisi dari konfigurasi backend yang sebenarnya.</p>
+        <article className="mcp-tools-card">
+          <div className="mcp-tools-heading">
+            <span className="mcp-tools-icon"><McpIcon /></span>
+            <div>
+              <p>Model Context Protocol</p>
+              <h1>MCP Tools</h1>
+              <strong>Connect your agent to your project providers</strong>
+            </div>
+            <span className="mcp-tools-count">{providers.filter((provider) => provider.connected).length}/{providers.length || 4} terhubung</span>
           </div>
-        )}
 
-        <div className="mcp-info-card">
-          <span>Catatan backend</span>
-          <p>{data?.note || "Menunggu status dari backend ZousiX."}</p>
-        </div>
+          <p className="mcp-tools-description">Pilih provider untuk memberi agent akses ke repository, deployment, aplikasi mobile, dan proyek game Android melalui MCP. Token hanya dibaca backend dan tidak pernah disimpan di browser.</p>
+
+          {error && <div className="mcp-tools-alert" role="alert"><span>{error}</span><button type="button" onClick={load}>Periksa lagi</button></div>}
+
+          <div className="mcp-provider-grid" aria-busy={loading}>
+            {loading && !providers.length ? [0, 1, 2, 3].map((item) => <div className="mcp-provider-card is-loading" key={item}><i /></div>) : providers.map((provider) => (
+              <article className="mcp-provider-card" key={provider.id}>
+                <div className="mcp-provider-main">
+                  <span className={`mcp-provider-mark is-${provider.id}`}><ProviderMark id={provider.id} /></span>
+                  <div>
+                    <h2>{provider.name}</h2>
+                    <p>{provider.kind}</p>
+                  </div>
+                  <span className={`mcp-provider-status${provider.connected ? " is-connected" : ""}`}><i />{provider.connected ? "Terhubung" : "Belum terhubung"}</span>
+                </div>
+                <div className="mcp-provider-capabilities">
+                  {(provider.capabilities || []).map((capability) => <span key={capability}>{capability}</span>)}
+                </div>
+                <div className="mcp-provider-footer">
+                  <small>{provider.auth}</small>
+                  <button type="button" onClick={() => connectProvider(provider)} disabled={connectingId === provider.id}>
+                    {connectingId === provider.id ? "Memeriksa..." : provider.connected ? "Kelola koneksi" : "Hubungkan"}
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+
+          <p className="mcp-tools-note">{data?.note || "Status provider dibaca dari backend ZousiX."}</p>
+        </article>
       </section>
     </div>
   );
@@ -365,6 +401,7 @@ export default function App() {
   const [modelSheetHeight, setModelSheetHeight] = useState(58);
   const [modelDragging, setModelDragging] = useState(false);
   const modelDragRef = useRef(null);
+  const modelSheetRef = useRef(null);
   const [mcpOpen, setMcpOpen] = useState(false);
   const dropdownTimerRef = useRef(null);
   const [fileViewer, setFileViewer] = useState(null);
@@ -436,11 +473,18 @@ export default function App() {
 
 
   // Menutup menu lampiran saat tap di luar composer atau menekan Escape.
-  // Sheet model ditangani backdrop-nya sendiri agar animasi tutupnya halus.
+  // Sheet model BUKAN area luar: sentuhan di daftar model adalah scroll, bukan perintah tutup.
+  // Backdrop sendiri yang bertanggung jawab menutup sheet.
   useEffect(() => {
     if (!toolsOpen && !modelOpen) return;
-    const close = () => { setToolsOpen(false); if (modelOpen) closeModelSheet(); };
-    const onPointerDown = (event) => { if (!dockRef.current?.contains(event.target)) close(); };
+    const close = () => {
+      setToolsOpen(false);
+      if (modelOpen) closeModelSheet();
+    };
+    const onPointerDown = (event) => {
+      if (event.target instanceof Node && (dockRef.current?.contains(event.target) || modelSheetRef.current?.contains(event.target))) return;
+      close();
+    };
     const onKey = (event) => { if (event.key === "Escape") close(); };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKey);
@@ -831,7 +875,7 @@ export default function App() {
 
       {modelOpen && (
         <div className={`model-sheet-backdrop${closing === "model" ? " is-closing" : ""}`} onClick={closeModelSheet}>
-          <section className={`model-sheet${modelDragging ? " is-dragging" : ""}`} style={{ height: `${modelSheetHeight}dvh` }} role="dialog" aria-modal="true" aria-label="Pilih model" onClick={(event) => event.stopPropagation()}>
+          <section ref={modelSheetRef} className={`model-sheet${modelDragging ? " is-dragging" : ""}`} style={{ height: `${modelSheetHeight}dvh` }} role="dialog" aria-modal="true" aria-label="Pilih model" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
             <div className="model-sheet-handle" role="slider" aria-label="Geser untuk mengubah ukuran panel model" aria-valuemin={34} aria-valuemax={88} aria-valuenow={Math.round(modelSheetHeight)} onPointerDown={handleModelDragStart} onPointerMove={handleModelDragMove} onPointerUp={handleModelDragEnd} onPointerCancel={handleModelDragEnd} />
             <div className="model-sheet-heading">
               <div><span className="model-sheet-eyebrow">Model aktif</span><h2>Pilih model</h2></div>
