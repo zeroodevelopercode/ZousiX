@@ -645,11 +645,11 @@ export default function App() {
         onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}
         onMouseDown={(event) => { if (event.target.closest("button")) event.preventDefault(); }}
       >
+        <div className="composer-card">
         <div className="composer-plus-wrap">
           <button className="composer-plus" type="button" aria-label="Lampiran" aria-expanded={toolsOpen} onClick={() => scheduleDropdown(() => { setModelOpen(false); setToolsOpen((open) => !open); })}><PlusIcon /></button>
           {toolsOpen && <div className="tools-popover">Lampiran akan tersedia segera.</div>}
         </div>
-        <div className="composer-card">
         <textarea ref={inputRef} className="composer-input" value={prompt}
           onChange={(event) => setPrompt(event.target.value)}
           onPointerDown={() => scheduleDropdown(() => { setToolsOpen(false); setModelOpen(false); })}
@@ -679,8 +679,8 @@ export default function App() {
             </div>
           )}
         </div>
-        </div>
         <button className="composer-send" type="submit" aria-label="Kirim pesan" disabled={!prompt.trim() || sending || !selectedModel}><SendIcon /></button>
+        </div>
       </form>
     </main>
   );

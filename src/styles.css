@@ -52,7 +52,9 @@ html, body, #root { width: 100%; height: 100%; margin: 0; overflow: hidden; back
 body { min-height: 100dvh; overscroll-behavior: none; }
 button, textarea, input { font: inherit; color: inherit; }
 button { border: 0; background: none; cursor: pointer; touch-action: manipulation; }
-button:focus-visible, textarea:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+/* Tidak ada outline/garis sama sekali di area input chat (permintaan eksplisit). */
+.composer-input:focus, .composer-input:focus-visible { outline: none !important; box-shadow: none !important; }
 ::selection { background: var(--teal); color: #06272a; }
 
 /* ---------------------------------------------------------------- shell */
@@ -239,62 +241,61 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--teal); o
 @media (hover: hover) { .zx-file-download:hover { background: var(--surface-raised); } }
 
 /* --------------------------------------------------------------- composer */
-/* Ala Claude app di HP: kartu teks bersih TANPA garis/border mengelilingi form.
-   Tombol + (kiri) dan kirim (kanan) adalah lingkaran TERPISAH di luar kartu,
-   tingginya persis sama dengan tinggi input saat tertutup (52px) — sejajar.
-   Saat terbuka kartu tumbuh ke atas; kedua tombol tetap menempel di baris bawah. */
+/* DUA KEADAAN:
+   Tertutup (kosong & tidak fokus): [+] lingkaran - (pill teks) - [kirim] lingkaran, semua TERPISAH di luar.
+   Terbuka (klik / ada teks / menu): SATU kartu melebar ke tepi layar, + dan kirim MASUK ke baris bawah kartu.
+   Tombol selalu absolute di titik yang sama relatif ke dock, jadi masuk/keluarnya halus tanpa loncat.
+   TANPA garis: tidak ada border, outline, atau ring di form maupun textarea — hanya beda warna permukaan. */
 .composer-dock {
-  --row-h: 52px; --text-h: 23px;
-  position: fixed; z-index: 40; left: 50%; transform: translateX(-50%);
-  bottom: max(12px, env(safe-area-inset-bottom));
-  width: min(720px, calc(100% - 16px));
-  display: flex; align-items: flex-end; gap: 8px;
+  --btn: 50px; --dock-side: 12px; --text-h: 24px;
+  position: fixed; z-index: 40;
+  left: var(--dock-side); right: var(--dock-side);
+  bottom: max(14px, env(safe-area-inset-bottom));
+  height: calc(var(--btn) + 2px);
+  transition: height .34s var(--spring);
 }
+.composer-dock.is-open { height: calc(var(--text-h) + 96px); }
 .composer-card {
-  position: relative; flex: 1; min-width: 0;
-  border: 0; border-radius: 26px;
-  background: rgba(20, 42, 54, .97);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, .34), inset 0 1px 0 rgba(255, 255, 255, .05);
-  transition: border-radius .32s var(--spring), background-color .25s ease;
+  position: absolute; inset: 0;
+  border-radius: calc((var(--btn) + 2px) / 2);
+  background: rgba(25, 47, 60, 0);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0), inset 0 1px 0 rgba(255, 255, 255, 0);
+  transition: border-radius .34s var(--spring), background-color .3s ease, box-shadow .32s ease;
+  pointer-events: none;
 }
-.composer-dock.is-open .composer-card { border-radius: 24px; }
-
+.composer-dock.is-open .composer-card {
+  border-radius: 26px;
+  background: rgba(25, 47, 60, .97);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, .34), inset 0 1px 0 rgba(255, 255, 255, .05);
+}
 .composer-input {
-  display: block; width: 100%; min-width: 0; resize: none;
-  height: var(--row-h); overflow-y: hidden;
-  padding: 14px 18px; border: 0; outline: none; background: transparent; color: var(--text);
-  font-size: 16px; line-height: 1.5; scrollbar-width: none;
-  transition: height .28s var(--spring), padding .32s var(--spring);
+  position: absolute; z-index: 1;
+  left: calc(var(--btn) + 8px); right: calc(var(--btn) + 8px); top: 0;
+  display: block; height: calc(var(--btn) + 2px); min-width: 0; resize: none; overflow-y: hidden;
+  padding: 13px 18px;
+  border: 0 !important; outline: none !important; box-shadow: none !important;
+  border-radius: calc((var(--btn) + 2px) / 2);
+  background: rgba(25, 47, 60, .97); color: var(--text);
+  font-size: 15.5px; line-height: 1.55; scrollbar-width: none;
+  transition: left .34s var(--spring), right .34s var(--spring), height .3s var(--spring),
+    padding .34s var(--spring), border-radius .34s var(--spring), background-color .3s ease;
 }
 .composer-input::-webkit-scrollbar { display: none; }
 .composer-input::placeholder { color: var(--faint); }
-.is-open .composer-input { height: calc(var(--text-h) + 48px); padding: 14px 18px 46px; font-size: 15px; }
-
-.composer-plus-wrap { position: relative; flex: none; }
-.composer-send { flex: none; }
-.composer-plus, .composer-send {
-  display: grid; place-items: center; width: var(--row-h); height: var(--row-h);
-  border-radius: 50%; cursor: pointer; border: 0;
-  transition: transform var(--press) var(--spring), background-color .2s ease, opacity .2s ease;
+.composer-input:focus { outline: none !important; box-shadow: none !important; }
+.composer-dock.is-open .composer-input {
+  left: 0; right: 0; height: calc(var(--text-h) + 58px);
+  padding: 15px 18px 46px; border-radius: 26px; background: transparent;
 }
-.composer-plus { background: var(--surface-raised); color: var(--teal-strong); box-shadow: 0 8px 22px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.06); }
-.composer-plus svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; transition: transform .3s var(--spring); }
-.composer-plus[aria-expanded="true"] svg { transform: rotate(45deg); }
-.composer-send { background: var(--accent); color: var(--accent-ink); box-shadow: 0 8px 22px rgba(245, 127, 23, .3), inset 0 1px 0 rgba(255, 255, 255, .35); }
-.composer-send svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
-.composer-plus:active, .composer-send:active:not(:disabled) { transform: scale(.94); }
-.composer-send:disabled { background: var(--surface-raised); color: var(--faint); box-shadow: 0 8px 22px rgba(0,0,0,.22); opacity: .85; cursor: default; }
-@media (hover: hover) { .composer-plus:hover { background: var(--surface-hover); } }
-
-.composer-model-wrap {
-  position: absolute; z-index: 2; left: 10px; bottom: 8px;
-  max-width: calc(100% - 28px);
+.composer-plus-wrap, .composer-send, .composer-model-wrap {
+  left: calc(var(--btn) + 18px); bottom: 8px;
+  max-width: calc(100% - 2 * var(--btn) - 40px);
   opacity: 0; visibility: hidden; transform: translateY(6px) scale(.94); transform-origin: left bottom;
-  transition: opacity .2s ease, transform .3s var(--spring), visibility 0s linear .2s;
+  transition: opacity .18s ease, transform .3s var(--spring), visibility 0s linear .18s, left .34s var(--spring);
 }
-.is-open .composer-model-wrap { opacity: 1; visibility: visible; transform: none; transition: opacity .22s ease .06s, transform .3s var(--spring), visibility 0s; }
+.composer-dock.is-open .composer-model-wrap { left: 62px; opacity: 1; visibility: visible; transform: none; transition: opacity .2s ease .05s, transform .3s var(--spring), visibility 0s, left .34s var(--spring); }
 .composer-model {
-  display: flex; align-items: center; gap: 6px; max-width: 100%; height: 36px;
+  display: flex; align-items: center; gap: 6px; max-width: 100%; height: 38px;
   padding: 0 10px 0 13px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--muted); font-size: 13px;
   transition: transform var(--press) var(--spring), background-color .18s ease, color .18s ease;
 }
