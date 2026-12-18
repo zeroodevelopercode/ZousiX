@@ -101,18 +101,18 @@ function CopyButton({ text, label = "Salin" }) {
     <span aria-live="polite">{done ? "Tersalin" : label}</span>
   </button>;
 }
-function FileCard({ file, onOpen }) {
+function FileCard({ file, live = false, onOpen }) {
   const ext = file.filename.split(".").pop().toUpperCase();
   return <div className="zx-file">
     <button type="button" className="zx-file-open" onClick={() => onOpen(file)}>
       <span className="zx-file-paper" aria-hidden="true">{"</>"}</span>
-      <span className="zx-file-meta"><strong>{file.filename}</strong><small>Kode · {ext}</small></span>
+      <span className="zx-file-meta"><strong>{file.filename}</strong><small>{live ? <span className="zx-file-status"><i />Menulis kode</span> : `Kode · ${ext}`}</small></span>
     </button>
     <button type="button" className="zx-file-download" onClick={() => downloadFile(file.filename, file.code)}>Unduh</button>
   </div>;
 }
 
-function MessageContent({ content, onOpenFile }) {
+function MessageContent({ content, live = false, onOpenFile }) {
   const parts = [];
   const pattern = new RegExp("\\x60{3}([^\\n]*)\\n([\\s\\S]*?)(?:\\x60{3}|$)", "g");
   let cursor = 0;
@@ -132,23 +132,50 @@ function MessageContent({ content, onOpenFile }) {
   }
   if (cursor < content.length) parts.push({ type: "text", value: content.slice(cursor) });
   return <div className="message-content">{parts.map((part, index) => {
-    if (part.type === "html" || part.type === "file") return <FileCard key={index} file={{ filename: part.filename, code: part.code, language: part.type === "html" ? "html" : part.language }} onOpen={onOpenFile} />;
+    if (part.type === "html" || part.type === "file") return <FileCard key={index} live={live && index === parts.length - 1} file={{ filename: part.filename, code: part.code, language: part.type === "html" ? "html" : part.language }} onOpen={onOpenFile} />;
     if (part.type === "code") return <div className="zx-code" key={index}><div className="zx-code-head"><span>{part.language}</span><CopyButton text={part.code} /></div><pre><code>{part.code}</code></pre></div>;
     return <div className="message-prose" key={index}><MarkdownText value={part.value} /></div>;
   })}</div>;
 }
-function AssistantMessage({ content, streaming, onOpenFile }) {
-  const [count, setCount] = useState(() => streaming ? 0 : content.length);
+function ThumbUpIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21v-9H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h3m0 16h9.6a2 2 0 0 0 2-1.6l1.1-6A2 2 0 0 0 17.7 11H14l.7-3.6A2.4 2.4 0 0 0 12.4 5L7 12v9Z" /></svg>; }
+function ThumbDownIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(180 12 12)"><path d="M7 21v-9H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h3m0 16h9.6a2 2 0 0 0 2-1.6l1.1-6A2 2 0 0 0 17.7 11H14l.7-3.6A2.4 2.4 0 0 0 12.4 5L7 12v9Z" /></g></svg>; }
+const FEEDBACK_KEY = "zousix.feedback.v1";
+function loadFeedback() { try { return JSON.parse(localStorage.getItem(FEEDBACK_KEY) || "{}") || {}; } catch { return {}; } }
+function AssistantMessage({ content, streaming, messageId, onOpenFile }) {
+  const shownRef = useRef(streaming ? 0 : content.length);
+  const [shown, setShown] = useState(shownRef.current);
+  const [feedback, setFeedback] = useState(() => (messageId ? loadFeedback()[messageId] || "" : ""));
   useEffect(() => {
-    if (count >= content.length) return;
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const frame = requestAnimationFrame(() => setCount(still ? content.length : count + Math.max(1, Math.ceil((content.length - count) / 18))));
-    return () => cancelAnimationFrame(frame);
-  }, [count, content]);
-  const typing = streaming || count < content.length;
+    if (shownRef.current >= content.length) { if (shown !== content.length) setShown(content.length); return; }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { shownRef.current = content.length; setShown(content.length); return; }
+    let raf = 0; let last = performance.now();
+    const tick = (now) => {
+      const dt = Math.min(64, now - last); last = now;
+      const backlog = content.length - shownRef.current;
+      if (backlog <= 0) return;
+      // Mengalir mengikuti frame: backlog besar mengejar cepat, ekor kecil melambat halus.
+      const step = Math.max(1, Math.round(backlog * Math.min(.32, dt / 90)));
+      shownRef.current = Math.min(content.length, shownRef.current + step);
+      setShown(shownRef.current);
+      if (shownRef.current < content.length) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [content]);
+  const typing = streaming || shown < content.length;
+  const chooseFeedback = (value) => {
+    if (!messageId) return;
+    const next = feedback === value ? "" : value;
+    setFeedback(next);
+    try { const all = loadFeedback(); if (next) all[messageId] = next; else delete all[messageId]; localStorage.setItem(FEEDBACK_KEY, JSON.stringify(all)); } catch {}
+  };
   return <article className={`assistant-message${typing ? " is-typing" : ""}`}>
-    {content ? <MessageContent content={content.slice(0, count)} onOpenFile={onOpenFile} /> : <div className="zx-thinking"><SparkMark /><span>Sedang berpikir</span></div>}
-    {!typing && content && <div className="zx-actions"><CopyButton text={content} /></div>}
+    {content ? <MessageContent content={content.slice(0, shown)} live={typing} onOpenFile={onOpenFile} /> : <div className="zx-thinking"><SparkMark /><span>Sedang berpikir</span></div>}
+    {!typing && content && <div className="zx-actions">
+      <CopyButton text={content} />
+      <button type="button" className={`zx-vote${feedback === "like" ? " is-on" : ""}`} aria-pressed={feedback === "like"} aria-label="Jawaban ini membantu" title="Membantu" onClick={() => chooseFeedback("like")}><ThumbUpIcon /></button>
+      <button type="button" className={`zx-vote${feedback === "dislike" ? " is-on" : ""}`} aria-pressed={feedback === "dislike"} aria-label="Jawaban ini kurang membantu" title="Kurang membantu" onClick={() => chooseFeedback("dislike")}><ThumbDownIcon /></button>
+    </div>}
   </article>;
 }
 function PlusIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>; }
@@ -161,6 +188,56 @@ function prettyModel(id) {
 }
 function SendIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6" /></svg>; }
 function SparkMark() { return <svg viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="M32 7c8 10 8 17 0 25C24 24 24 17 32 7Z" /><path d="M57 32c-10 8-17 8-25 0 8-8 15-8 25 0Z" /><path d="M32 57c-8-10-8-17 0-25 8 8 8 15 0 25Z" /><path d="M7 32c10-8 17-8 25 0-8 8-15 8-25 0Z" /><path d="M32 25v14M25 32h14" opacity=".7" /></g></svg>; }
+function Sidebar({ closing, conversations, activeId, onClose, onFinishClose, onNewChat, onOpenChat }) {
+  const panelRef = useRef(null);
+  const dragRef = useRef(null);
+  const [dragging, setDragging] = useState(false);
+  const handleDragStart = (event) => {
+    if (event.pointerType === "mouse") return;
+    dragRef.current = { x: event.clientX, y: event.clientY, active: false };
+  };
+  const handleDragMove = (event) => {
+    const drag = dragRef.current;
+    const panel = panelRef.current;
+    if (!drag || !panel) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (!drag.active) {
+      if (Math.abs(dy) > 9 && Math.abs(dy) > Math.abs(dx)) { dragRef.current = null; return; }
+      if (dx > -9) return;
+      drag.active = true;
+      setDragging(true);
+      panel.setPointerCapture?.(event.pointerId);
+    }
+    panel.style.transform = `translateX(${Math.min(0, dx)}px)`;
+  };
+  const handleDragEnd = (event) => {
+    const drag = dragRef.current;
+    const panel = panelRef.current;
+    dragRef.current = null;
+    if (!drag?.active || !panel) return;
+    setDragging(false);
+    const dx = event.clientX - drag.x;
+    panel.style.transform = "";
+    if (dx < -70) onClose();
+  };
+  return (
+    <div className={`sidebar-layer${closing ? " is-closing" : ""}`} onClick={onClose}>
+      <aside ref={panelRef} className={`sidebar-panel${dragging ? " is-dragging" : ""}`} role="dialog" aria-modal="true" aria-label="Menu ZousiX"
+        onClick={(event) => event.stopPropagation()}
+        onAnimationEnd={(event) => { if (closing && event.target === event.currentTarget) onFinishClose(); }}
+        onPointerDown={handleDragStart} onPointerMove={handleDragMove} onPointerUp={handleDragEnd} onPointerCancel={handleDragEnd}>
+        <div className="sidebar-brand">ZousiX</div>
+        <nav className="sidebar-sections" aria-label="Navigasi utama">
+          <button className="sidebar-item" style={{ "--item-index": 0 }} type="button" onClick={() => { onNewChat(); onClose(); }}><SidebarIcon type="chat" /><span>Chat baru</span></button>
+          <button className="sidebar-item" style={{ "--item-index": 1 }} type="button" onClick={onClose}><SidebarIcon type="code" /><span>Code</span></button>
+        </nav>
+        <div className="sidebar-conversations"><div className="sidebar-conversations-heading">Percakapan</div>{conversations.length ? conversations.map((chat) => <button key={chat.id} type="button" className={"sidebar-conversation" + (chat.id === activeId ? " is-active" : "")} onClick={() => onOpenChat(chat)}><span>{chat.title || "Percakapan baru"}</span></button>) : <p className="sidebar-empty">Belum ada percakapan</p>}</div>
+        <button className="sidebar-profile" type="button" aria-label="Profil pengguna" onClick={onClose}><span className="profile-avatar">E</span></button>
+      </aside>
+    </div>
+  );
+}
 function SidebarIcon({ type }) {
   if (type === "chat") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.5-3A7.5 7.5 0 1 1 20 11.5Z" /></svg>;
   if (type === "settings") return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="m19.4 15 .1.1 1.1 1.8-1.7 2.9-2.1-.5a7.8 7.8 0 0 1-1.7 1l-.6 2.1h-3.4l-.6-2.1a7.8 7.8 0 0 1-1.7-1l-2.1.5L5 16.9l1.1-1.8A7.5 7.5 0 0 1 6 13.2l-2-1.1V8.7l2-1.1a7.5 7.5 0 0 1 .6-1.9L5.5 3.9 7.2 1l2.1.5a7.8 7.8 0 0 1 1.7-1L11.6-1h3.4l.6 2.1a7.8 7.8 0 0 1 1.7 1l2.1-.5 1.7 2.9L20 6.3a7.5 7.5 0 0 1 .6 1.9l2 1.1v3.4l-2 1.1a7.5 7.5 0 0 1-1.2 1.2Z" transform="translate(-1 1) scale(.96)" /></svg>;
@@ -171,7 +248,7 @@ export default function App() {
   const [prompt, setPrompt] = useState("");
   const [focused, setFocused] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
-  const [viewportW, setViewportW] = useState(() => document.documentElement.clientWidth);
+  const [scrolled, setScrolled] = useState(false);
   const [conversations, setConversations] = useState(() => { try { const saved = JSON.parse(localStorage.getItem(CHAT_STORAGE_KEY) || "[]"); return Array.isArray(saved) ? saved : []; } catch { return []; } });
   const [activeConversationId, setActiveConversationId] = useState(() => localStorage.getItem(ACTIVE_CHAT_KEY) || "");
   const [messages, setMessages] = useState(() => { try { const saved = JSON.parse(localStorage.getItem(CHAT_STORAGE_KEY) || "[]"); const activeId = localStorage.getItem(ACTIVE_CHAT_KEY); return Array.isArray(saved) ? (saved.find((chat) => chat.id === activeId)?.messages || []) : []; } catch { return []; } });
@@ -183,8 +260,8 @@ export default function App() {
   const [baseUrl, setBaseUrl] = useState("https://bansos.gratis/v1");
   const [apiKey, setApiKey] = useState("");
   const [showKey, setShowKey] = useState(false);
-  const [testState, setTestState] = useState("idle");
-  const [testMessage, setTestMessage] = useState("");
+  const [limitDragging, setLimitDragging] = useState(false);
+  const [fileDragging, setFileDragging] = useState(false);
   const [sending, setSending] = useState(false);
   const [limitOpen, setLimitOpen] = useState(false);
   const [limitSheetHeight, setLimitSheetHeight] = useState(54);
@@ -194,22 +271,14 @@ export default function App() {
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const [fileSheetHeight, setFileSheetHeight] = useState(88);
   const fileDragRef = useRef(null);
+  const fileCodeRef = useRef(null);
   const conversationRef = useRef(null);
   const wasAtBottomRef = useRef(true);
   const dockRef = useRef(null);
   const inputRef = useRef(null);
-  const probeRef = useRef(null);
+  const sidebarCloseTimerRef = useRef(null);
 
-  // Lebar viewport dipantau supaya tahap composer dihitung ulang saat rotasi / resize.
-  useEffect(() => {
-    const onResize = () => setViewportW(document.documentElement.clientWidth);
-    window.addEventListener("resize", onResize);
-    return () => {
-      window.removeEventListener("resize", onResize);
-      probeRef.current?.remove();
-      probeRef.current = null;
-    };
-  }, []);
+  useEffect(() => () => window.clearTimeout(sidebarCloseTimerRef.current), []);
 
   // Android Chrome dapat menggeser visual viewport saat keyboard terbuka.
   // Kompensasi offsetTop agar header tetap berada di tepi atas area yang benar-benar terlihat.
@@ -279,64 +348,23 @@ export default function App() {
     };
   }, [toolsOpen, modelOpen]);
 
-  // Tinggi area teks saat kartu terbuka (min 1 baris, maks 5 baris), dikirim ke CSS
-  // lewat --text-h supaya tinggi kartu beranimasi halus tiap baris bertambah.
-  // Lebar teks selalu sama (tidak tergantung keadaan) -> tidak ada wrap ulang / lonjakan.
-  // Semua ukuran dibaca dari CSS variables .composer-dock, jadi CSS dan JS tidak selisih.
+  // Tinggi textarea diukur dari elemen aslinya (scrollHeight), bukan probe terpisah.
+  // Lebar textarea sama di kedua keadaan composer, jadi tidak ada wrap ulang / lonjakan.
   useLayoutEffect(() => {
     const dock = dockRef.current;
     const input = inputRef.current;
     if (!dock || !input) return;
-
-    const inputStyle = getComputedStyle(input);
-    const oneLine = Number.parseFloat(inputStyle.lineHeight) || 22;
-
-    if (!prompt) {
-      dock.style.setProperty("--text-h", `${Math.round(oneLine)}px`);
+    const lineHeight = Number.parseFloat(getComputedStyle(input).lineHeight) || 23;
+    const maxHeight = Math.round(lineHeight * 5);
+    if (!composerOpen || !prompt) {
+      dock.style.setProperty("--text-h", `${Math.round(lineHeight)}px`);
       input.style.overflowY = "hidden";
-      input.scrollTop = 0;
       return;
     }
-
-    const cs = getComputedStyle(dock);
-    const v = (name) => Number.parseFloat(cs.getPropertyValue(name)) || 0;
-    const vw = document.documentElement.clientWidth;
-    const border = 2;
-    const safety = 2; // sedikit lebih sempit dari aslinya supaya tidak telat pindah baris
-    const width = Math.min(vw - 2 * v("--side1"), 760) - 2 * v("--pad1") - 2 * v("--tx2") - border - safety;
-
-    // satu probe dipakai ulang (tidak dibuat/dibuang tiap ketikan)
-    let probe = probeRef.current;
-    if (!probe) {
-      probe = document.createElement("textarea");
-      probe.setAttribute("aria-hidden", "true");
-      probe.tabIndex = -1;
-      Object.assign(probe.style, {
-        position: "fixed", left: "-10000px", top: "0", visibility: "hidden",
-        display: "block", height: "auto", minHeight: "0", maxHeight: "none",
-        padding: "0", border: "0", boxSizing: "content-box", overflow: "hidden",
-        whiteSpace: "pre-wrap", overflowWrap: "break-word"
-      });
-      document.body.appendChild(probe);
-      probeRef.current = probe;
-    }
-    Object.assign(probe.style, {
-      fontFamily: inputStyle.fontFamily, fontSize: inputStyle.fontSize,
-      fontWeight: inputStyle.fontWeight, letterSpacing: inputStyle.letterSpacing,
-      lineHeight: inputStyle.lineHeight, width: `${Math.max(40, width)}px`
-    });
-    probe.value = prompt;
-    const rawH = probe.scrollHeight;
-
-    const maxText = Math.round(oneLine * 5);
-    const textH = Math.min(maxText, Math.max(oneLine, rawH));
-    dock.style.setProperty("--text-h", `${Math.round(textH)}px`);
-
-    const scrolls = rawH > maxText + 1;
-    input.style.overflowY = scrolls ? "auto" : "hidden";
-    // saat tinggi sedang beranimasi, jangan biarkan teks "terdorong" ke atas
-    if (!scrolls) input.scrollTop = 0;
-  }, [prompt, viewportW]);
+    const measured = Math.min(maxHeight, Math.max(lineHeight, input.scrollHeight));
+    dock.style.setProperty("--text-h", `${Math.round(measured)}px`);
+    input.style.overflowY = input.scrollHeight > maxHeight + 1 ? "auto" : "hidden";
+  }, [prompt, composerOpen]);
 
   useEffect(() => {
     if (activeConversationId && messages.length) {
@@ -358,15 +386,22 @@ export default function App() {
     } catch (error) { console.warn("Tidak dapat menyimpan percakapan lokal:", error); }
   }, [conversations, activeConversationId]);
 
+  // Realtime typing: saat file terbuka dan AI masih menulis, kode mengikuti ujung tulisan.
+  useEffect(() => {
+    if (!sending || !fileViewer) return;
+    const el = fileCodeRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [fileViewer?.code, sending, fileViewer]);
+
   function startNewChat() { if (sending) return; setActiveConversationId(""); setMessages([]); setPrompt(""); setToolsOpen(false); setModelOpen(false); setFocused(false); }
   function scheduleDropdown(action) { action(); }
   const [closing, setClosing] = useState("");
   function animateOut(name, done) {
     window.clearTimeout(dropdownTimerRef.current);
     setClosing(name);
-    dropdownTimerRef.current = window.setTimeout(() => { done(); setClosing(""); }, 190);
+    dropdownTimerRef.current = window.setTimeout(() => { done(); setClosing(""); }, 240);
   }
-  function openFileViewer(file) { window.clearTimeout(dropdownTimerRef.current); setClosing(""); setLimitOpen(false); setFileViewer({ ...file, view: file.view || "code" }); setFileMenuOpen(false); setFileSheetHeight(72); }
+  function openFileViewer(file) { window.clearTimeout(dropdownTimerRef.current); setClosing(""); setLimitOpen(false); setFileViewer({ ...file, view: file.language === "html" ? "preview" : "code" }); setFileMenuOpen(false); setFileSheetHeight(88); }
   function closeFileViewer() { animateOut("file", () => { setFileViewer(null); setFileMenuOpen(false); }); }
   function closeLimitSheet() { animateOut("limit", () => setLimitOpen(false)); }
   function handleLimitDragStart(event) {
@@ -378,12 +413,14 @@ export default function App() {
     if (!limitDragRef.current) return;
     const delta = limitDragRef.current.y - event.clientY;
     limitDragRef.current.delta = delta;
+    setLimitDragging(true);
     setLimitSheetHeight(Math.max(35, Math.min(88, limitDragRef.current.height + delta / Math.max(1, window.innerHeight) * 100)));
   }
   function handleLimitDragEnd() {
     if (!limitDragRef.current) return;
     const { delta } = limitDragRef.current;
     limitDragRef.current = null;
+    setLimitDragging(false);
     if (delta < -95) { closeLimitSheet(); return; }
     if (delta > 75) { setLimitSheetHeight(88); return; }
     const stops = [42, 58, 88];
@@ -404,6 +441,7 @@ export default function App() {
     if (!fileDragRef.current) return;
     const { delta } = fileDragRef.current;
     fileDragRef.current = null;
+    setFileDragging(false);
     // Swipe down closes the sheet; swipe up expands it. Small drags snap to the nearest stop.
     if (delta < -105) {
       closeFileViewer();
@@ -440,20 +478,11 @@ export default function App() {
       setModel(saved && catalog.some((item) => item.key === saved) ? saved : (catalog[0]?.key || ""));
     }).catch(() => {});
   }, []);
-  function closeSidebar() { setMenuClosing(true); }
-  async function testConnection() {
-    setTestState("loading"); setTestMessage("");
-    try {
-      const response = await fetch(`${API_BASE}/api/test`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: selectedModel?.provider, model: selectedModel?.id })
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Tes koneksi gagal.");
-      setTestState("success"); setTestMessage(data.message || "Koneksi berhasil.");
-    } catch (error) {
-      setTestState("error"); setTestMessage(error.message || "Backend belum tersedia.");
-    }
+  function closeSidebar() {
+    if (menuClosing) return;
+    setMenuClosing(true);
+    window.clearTimeout(sidebarCloseTimerRef.current);
+    sidebarCloseTimerRef.current = window.setTimeout(() => { setMenuOpen(false); setMenuClosing(false); }, 260);
   }
   async function sendMessage(event) {
     event.preventDefault();
@@ -523,24 +552,26 @@ export default function App() {
 
   return (
     <main className="app-shell">
-      <header className={`topbar${menuOpen ? " is-sidebar-open" : ""}${limitOpen || fileViewer ? " is-dropdown-open" : ""}`}>
+      <header className={`topbar${scrolled ? " is-scrolled" : ""}${menuOpen ? " is-sidebar-open" : ""}${limitOpen || fileViewer ? " is-dropdown-open" : ""}`}>
+        <span className="topbar-bg" aria-hidden="true" />
         <button className="icon-button menu-button" type="button" aria-label="Buka sidebar" aria-expanded={menuOpen} onClick={() => { setMenuClosing(false); setMenuOpen(true); }}><MenuIcon /></button>
-        <div className={`conversation-indicator is-${indicatorMode}`} aria-live="polite">{indicatorMode === "typing" ? <ActivityDots /> : indicatorMode === "saved" ? <span className="indicator-title">{activeTitle}</span> : <span className="indicator-avatar"><SparkMark /></span>}</div>
+        <div className={`conversation-indicator is-${indicatorMode}`} aria-live="polite">{indicatorMode === "typing" ? <ActivityDots /> : indicatorMode === "saved" ? <span className="indicator-title" key={activeTitle}>{activeTitle}</span> : <span className="indicator-avatar"><SparkMark /></span>}</div>
         <button className="limit-indicator-button" type="button" aria-label="Lihat sisa limit model" aria-expanded={limitOpen} onClick={() => scheduleDropdown(() => setLimitOpen((open) => !open))}><span className="limit-indicator-number">{contextPercent == null ? "—" : `${contextPercent}%`}</span><span className="limit-indicator-track"><i style={{ width: `${contextPercent ?? 0}%` }} /></span></button>
       </header>
 
       {limitOpen && (
         <div className={`limit-sheet-backdrop${closing === "limit" ? " is-closing" : ""}`} onClick={closeLimitSheet}>
-          <section className="limit-sheet" style={{ height: `${limitSheetHeight}dvh` }} role="dialog" aria-modal="true" aria-label="Informasi limit model" onClick={(event) => event.stopPropagation()}>
+          <section className={`limit-sheet${limitDragging ? " is-dragging" : ""}`} style={{ height: `${limitSheetHeight}dvh` }} role="dialog" aria-modal="true" aria-label="Informasi limit model" onClick={(event) => event.stopPropagation()}>
             <div className="limit-sheet-handle" role="slider" aria-label="Geser untuk mengubah ukuran panel limit" aria-valuemin={35} aria-valuemax={88} aria-valuenow={Math.round(limitSheetHeight)} onPointerDown={handleLimitDragStart} onPointerMove={handleLimitDragMove} onPointerUp={handleLimitDragEnd} onPointerCancel={handleLimitDragEnd} />
             <div className="limit-sheet-heading">
-              <div><span className="limit-sheet-eyebrow">MODEL USAGE</span><h2>Limit model</h2></div>
-              <button className="settings-close" type="button" aria-label="Tutup" onClick={closeLimitSheet}>×</button>
+              <div><span className="limit-sheet-eyebrow">Sisa konteks</span><h2>Limit model</h2></div>
+              <button className="settings-close" type="button" aria-label="Tutup panel limit" onClick={closeLimitSheet}>×</button>
             </div>
             <div className="limit-model-name">{selectedModel?.name || "Belum ada model"}<span>{selectedModel?.providerName || "Provider tidak diketahui"}</span></div>
             <div className="limit-ring-wrap">
-              <div className="limit-ring" style={{ "--limit-progress": `${contextPercent ?? 0}%` }}>
-                <div><strong>{contextPercent == null ? "—" : `${contextPercent}%`}</strong><span>tersisa</span></div>
+              <div className="limit-ring" role="img" aria-label={contextPercent == null ? "Sisa konteks belum tersedia" : `Sisa konteks ${contextPercent} persen`}>
+                <svg viewBox="0 0 92 92" aria-hidden="true"><circle className="limit-ring-track" cx="46" cy="46" r="40" /><circle className="limit-ring-value" cx="46" cy="46" r="40" pathLength="100" strokeDasharray="100" strokeDashoffset={100 - (contextPercent ?? 0)} /></svg>
+                <div className="limit-ring-label"><strong>{contextPercent == null ? "—" : `${contextPercent}%`}</strong><span>tersisa</span></div>
               </div>
               <div className="limit-ring-caption">Perkiraan sisa konteks percakapan</div>
             </div>
@@ -555,37 +586,23 @@ export default function App() {
         </div>
       )}
 
-      {menuOpen && (
-        <div className={`sidebar-layer ${menuClosing ? "is-closing" : ""}`} onClick={closeSidebar}>
-          <aside className="sidebar-panel" onClick={(event) => event.stopPropagation()} onAnimationEnd={(event) => {
-            if (menuClosing && event.target === event.currentTarget) { setMenuOpen(false); setMenuClosing(false); }
-          }}>
-            <div className="sidebar-brand">ZousiX</div>
-            <nav className="sidebar-sections" aria-label="Navigasi utama">
-              <button className="sidebar-item" style={{ "--item-index": 0 }} type="button" onClick={() => { startNewChat(); closeSidebar(); }}><SidebarIcon type="chat" /><span>Chat baru</span></button>
-              <button className="sidebar-item" style={{ "--item-index": 1 }} type="button" onClick={closeSidebar}><SidebarIcon type="code" /><span>Code</span></button>
-            </nav>
-            <div className="sidebar-conversations"><div className="sidebar-conversations-heading">Percakapan</div>{conversations.length ? conversations.map((chat) => <button key={chat.id} type="button" className={"sidebar-conversation" + (chat.id === activeConversationId ? " is-active" : "")} onClick={() => openConversation(chat)}><span>{chat.title || "Percakapan baru"}</span></button>) : <p className="sidebar-empty">Belum ada percakapan</p>}</div>
-            <button className="sidebar-profile" type="button" aria-label="Profil pengguna" onClick={closeSidebar}><span className="profile-avatar">E</span></button>
-          </aside>
-        </div>
-      )}
+      {menuOpen && <Sidebar closing={menuClosing} conversations={conversations} activeId={activeConversationId} onClose={closeSidebar} onFinishClose={() => { window.clearTimeout(sidebarCloseTimerRef.current); setMenuOpen(false); setMenuClosing(false); }} onNewChat={startNewChat} onOpenChat={openConversation} />}
 
       {fileViewer && (
         <div className={`file-viewer-backdrop${closing === "file" ? " is-closing" : ""}`} onClick={closeFileViewer}>
-          <section className="file-viewer-sheet" style={{ height: `${fileSheetHeight}dvh` }} onClick={(event) => event.stopPropagation()}>
-            <div className="file-viewer-toolbar"><button className="file-viewer-more" type="button" aria-label="Menu file" onClick={() => setFileMenuOpen((open) => !open)}>•••</button><span className="file-viewer-handle" role="slider" aria-label="Tarik ke bawah untuk menutup panel kode" aria-valuemin={45} aria-valuemax={96} aria-valuenow={Math.round(fileSheetHeight)} onPointerDown={handleFileDragStart} onPointerMove={handleFileDragMove} onPointerUp={handleFileDragEnd} onPointerCancel={handleFileDragEnd} /><strong className="file-viewer-top-name">{fileViewer.filename}</strong></div>
-            {fileMenuOpen && <div className="file-viewer-menu"><CopyButton text={fileViewer.code} /><button type="button" onClick={() => { const blob = new Blob([fileViewer.code], { type: "text/plain;charset=utf-8" }); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = fileViewer.filename; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); setFileMenuOpen(false); }}>Download</button>{fileViewer.language === "html" && <button type="button" onClick={() => { setFileViewer((current) => ({ ...current, view: current.view === "preview" ? "code" : "preview" })); setFileMenuOpen(false); }}>Preview</button>}</div>}
-            {fileViewer.language === "html" && fileViewer.view !== "code" ? <iframe className="file-viewer-preview" title={fileViewer.filename + " preview"} sandbox="allow-scripts allow-forms" srcDoc={fileViewer.code} /> : <pre className="file-viewer-code"><code>{fileViewer.code}</code></pre>}
+          <section className={`file-viewer-sheet${fileDragging ? " is-dragging" : ""}`} style={{ height: `${fileSheetHeight}dvh` }} role="dialog" aria-modal="true" aria-label={`File ${fileViewer.filename}`} onClick={(event) => event.stopPropagation()}>
+            <div className="file-viewer-toolbar"><button className="file-viewer-more" type="button" aria-label="Menu file" onClick={() => setFileMenuOpen((open) => !open)}>•••</button><span className="file-viewer-handle" role="slider" aria-label="Tarik ke bawah untuk menutup panel kode" aria-valuemin={45} aria-valuemax={96} aria-valuenow={Math.round(fileSheetHeight)} onPointerDown={handleFileDragStart} onPointerMove={handleFileDragMove} onPointerUp={handleFileDragEnd} onPointerCancel={handleFileDragEnd} /><strong className="file-viewer-top-name">{fileViewer.filename}</strong>{sending && <span className="zx-live-dot" aria-label="AI sedang menulis kode ini">Menulis</span>}</div>
+            {fileMenuOpen && <div className="file-viewer-menu"><CopyButton text={fileViewer.code} /><button type="button" onClick={() => { downloadFile(fileViewer.filename, fileViewer.code); setFileMenuOpen(false); }}>Unduh file</button>{fileViewer.language === "html" && <button type="button" onClick={() => { setFileViewer((current) => ({ ...current, view: current.view === "preview" ? "code" : "preview" })); setFileMenuOpen(false); }}>{fileViewer.view === "preview" ? "Lihat kode" : "Lihat preview"}</button>}</div>}
+            {fileViewer.language === "html" && fileViewer.view !== "code" ? <iframe className="file-viewer-preview" title={fileViewer.filename + " preview"} sandbox="allow-scripts allow-forms" srcDoc={fileViewer.code} /> : <pre ref={fileCodeRef} className="file-viewer-code"><code>{fileViewer.code}</code>{sending && <span className="zx-code-caret" aria-hidden="true" />}</pre>}
           </section>
         </div>
       )}
-      <section ref={conversationRef} onClick={() => { if (modelOpen || toolsOpen) scheduleDropdown(() => { setModelOpen(false); setToolsOpen(false); }); }} onScroll={(event) => { const el = event.currentTarget; wasAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64; }} className={`conversation ${messages.length ? "has-messages" : "is-empty"}`}>
-        {messages.length === 0 ? <div className="welcome"><div className="welcome-symbol"><SparkMark /></div><h1>Selamat datang, Z Ell</h1><p className="welcome-greeting">Mau mengerjakan apa hari ini?</p>
+      <section ref={conversationRef} onClick={() => { if (modelOpen || toolsOpen) scheduleDropdown(() => { setModelOpen(false); setToolsOpen(false); }); }} onScroll={(event) => { const el = event.currentTarget; setScrolled(el.scrollTop > 72); wasAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64; }} className={`conversation ${messages.length ? "has-messages" : "is-empty"}`}>
+        {messages.length === 0 ? <div className="welcome"><div className="welcome-symbol"><SparkMark /></div><h1>Mau mengerjakan apa hari ini?</h1><p className="welcome-greeting">Tulis tugasnya di bawah, atau mulai dari contoh ini.</p>
           <div className="zx-starters">{["Bantu perbaiki bug di kode saya", "Buatkan halaman HTML sederhana", "Jelaskan sebuah konsep dengan contoh"].map((text, i) => <button key={text} type="button" style={{ "--i": i }} onClick={() => { setPrompt(text); inputRef.current?.focus(); }}>{text}</button>)}</div></div> :
           <div className="message-list">{messages.map((message, index) => message.role === "user"
             ? <article className="user-message" key={activeConversationId + index}>{message.content}</article>
-            : <AssistantMessage key={activeConversationId + index} content={message.content} streaming={sending && index === messages.length - 1} onOpenFile={openFileViewer} />)}</div>}
+            : <AssistantMessage key={activeConversationId + index} messageId={`${activeConversationId}:${index}`} content={message.content} streaming={sending && index === messages.length - 1} onOpenFile={openFileViewer} />)}</div>}
       </section>
 
       <form
