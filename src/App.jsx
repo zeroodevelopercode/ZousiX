@@ -468,9 +468,12 @@ export default function App() {
   useEffect(() => { activeConversationIdRef.current = activeConversationId; }, [activeConversationId]);
   useEffect(() => {
     activeJobsRef.current = activeJobs;
-    setSending(Object.values(activeJobs).some((job) => job.conversationId === activeConversationIdRef.current && ["queued", "running"].includes(job.status)));
     try { localStorage.setItem(ACTIVE_JOBS_KEY, JSON.stringify(activeJobs)); } catch {}
   }, [activeJobs]);
+
+  useEffect(() => {
+    setSending(Object.values(activeJobsRef.current).some((job) => job.conversationId === activeConversationId && ["queued", "running"].includes(job.status)));
+  }, [activeJobs, activeConversationId]);
 
   const composerOpen = focused || prompt.length > 0 || toolsOpen;
   const activeConversation = conversations.find((chat) => chat.id === activeConversationId);
