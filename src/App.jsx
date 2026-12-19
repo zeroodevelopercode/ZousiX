@@ -12,10 +12,13 @@ const CHAT_STORAGE_KEY = "zousix.conversations.v1";
 // di tengah jawaban). Ia tidak pernah valid sebagai riwayat: tampilannya akan
 // selamanya menjadi "Sedang berpikir", jadi dibersihkan setiap kali dimuat.
 const sanitizeMessages = (list) => (Array.isArray(list) ? list : []).filter((item) =>
-  item && (item.role === "user" || item.role === "assistant") &&
-  typeof item.content === "string" && item.content.trim() !== ""
+  item && (item.role === "user" || item.role === "assistant") && typeof item.content === "string" &&
+  (item.content.trim() !== "" || (item.role === "assistant" && typeof item.jobId === "string" && item.jobId))
 );
 const ACTIVE_CHAT_KEY = "zousix.activeConversation.v1";
+const ACTIVE_JOBS_KEY = "zousix.activeJobs.v1";
+function loadActiveJobs() { try { const raw = JSON.parse(localStorage.getItem(ACTIVE_JOBS_KEY) || "{}") || {}; return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}; } catch { return {}; } }
+function makeJobId() { return globalThis.crypto?.randomUUID?.() || ("job-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10)); }
 function makeChatId() { return globalThis.crypto?.randomUUID?.() || ("chat-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8)); }
 function makeChatTitle(value) { const title = String(value || "").trim().replace(/\s+/g, " "); return title.length > 48 ? title.slice(0, 47).trimEnd() + "…" : title; }
 function ActivityDots() { return <span className="activity-dots" aria-label="Sedang mengetik"><i /><i /><i /></span>; }
@@ -177,7 +180,7 @@ function AssistantMessage({ content, streaming, messageId, onOpenFile }) {
     try { const all = loadFeedback(); if (next) all[messageId] = next; else delete all[messageId]; localStorage.setItem(FEEDBACK_KEY, JSON.stringify(all)); } catch {}
   };
   return <article className={`assistant-message${typing ? " is-typing" : ""}`}>
-    {content ? <MessageContent content={content.slice(0, shown)} live={typing} onOpenFile={onOpenFile} /> : <div className="zx-thinking"><SparkMark /><span>{streaming ? "Sedang berpikir — ketuk Berhenti untuk menghentikan" : "Tidak ada jawaban"}</span></div>}
+    {content ? <MessageContent content={content.slice(0, shown)} live={typing} onOpenFile={onOpenFile} /> : <div className="zx-thinking"><SparkMark /><span>{streaming ? "Sedang menulis jawaban di latar belakang…" : "Belum ada jawaban"}</span></div>}
     {!typing && content && <div className="zx-actions">
       <CopyButton text={content} />
       <button type="button" className={`zx-vote${feedback === "like" ? " is-on" : ""}`} aria-pressed={feedback === "like"} aria-label="Jawaban ini membantu" title="Membantu" onClick={() => chooseFeedback("like")}><ThumbUpIcon /></button>
@@ -280,8 +283,8 @@ function SidebarIcon({ type }) {
 function ProviderMark({ id }) {
   if (id === "github") return <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 .7a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.5-1.4-1.3-1.7-1.3-1.7-1.1-.8.1-.8.1-.8 1.2.1 1.9 1.3 1.9 1.3 1.1 1.9 2.9 1.3 3.6 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.4-5.5-6 0-1.3.5-2.4 1.2-3.2 0-.3-.5-1.6.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.8 18.3 5 18.3 5c.6 1.6.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.7-5.5 6 .4.3.8.9.8 1.9v2.8c0 .3.2.7.8.6A12 12 0 0 0 12 .7Z"/></svg>;
   if (id === "vercel") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4 9 16H3l9-16Z"/></svg>;
-  if (id === "expo") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19c2-1 3.2-2.6 4-5.2C8.8 11 10.2 6.8 12 3c1.8 3.8 3.2 8 4 10.8.8 2.6 2 4.2 4 5.2-2.8.7-5.4 1-8 1s-5.2-.3-8-1Z"/><path d="M8.5 19c1.2-1.2 2.3-3 3.5-5.5 1.2 2.5 2.3 4.3 3.5 5.5"/></svg>;
-  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8.5C7 5.5 9.2 3.5 12 3.5S17 5.5 17 8.5c1.9.8 3 2.4 3 4.5 0 3-2.2 5-5 5-.8 1.1-1.8 1.7-3 1.7S9.8 19.1 9 18c-2.8 0-5-2-5-5 0-2.1 1.1-3.7 3-4.5Z"/><circle cx="9.2" cy="11" r=".7" fill="currentColor" stroke="none"/><circle cx="14.8" cy="11" r=".7" fill="currentColor" stroke="none"/><path d="M9.5 14.2c.8.5 1.6.7 2.5.7s1.7-.2 2.5-.7"/></svg>;
+  if (id === "expo") return <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 2.6c2.1 3.8 3.6 7.7 4.6 11.1.7 2.5 1.8 4.3 3.5 5.5-2.7.5-5.4.8-8.1.8s-5.4-.3-8.1-.8c1.7-1.2 2.8-3 3.5-5.5C8.4 10.3 9.9 6.4 12 2.6Z"/><path d="M8.7 18.1c1.1-1.3 2.2-3 3.3-5.3 1.1 2.3 2.2 4 3.3 5.3" /></svg>;
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 2.8c2.8 0 5 2 5 4.6 0 .4 0 .7-.1 1 1.8.8 3.1 2.7 3.1 4.9 0 3-2.3 5.3-5.2 5.3-.7 1.5-1.7 2.4-2.8 2.4s-2.1-.9-2.8-2.4C6.4 18.6 4 16.3 4 13.3c0-2.2 1.3-4.1 3.1-4.9-.1-.3-.1-.6-.1-1C7 4.8 9.2 2.8 12 2.8Z"/><circle cx="9.3" cy="10.7" r="1" fill="var(--bg)" stroke="none"/><circle cx="14.7" cy="10.7" r="1" fill="var(--bg)" stroke="none"/><path d="M9.4 14.3c.9.6 1.7.8 2.6.8s1.7-.2 2.6-.8" stroke="var(--bg)" /></svg>;
 }
 
 function McpPage({ onClose }) {
@@ -296,37 +299,41 @@ function McpPage({ onClose }) {
     fetch(`${API_BASE}/api/mcp`)
       .then((response) => response.ok ? response.json() : Promise.reject(new Error("Backend tidak merespons")))
       .then((payload) => setData(payload))
-      .catch((err) => setError(err.message || "Gagal memuat MCP tools"))
+      .catch((err) => setError(err.message || "Gagal memuat MCP"))
       .finally(() => setLoading(false));
   }, []);
 
   useEffect(() => { load(); }, [load]);
-  const providers = Array.isArray(data?.providers) ? data.providers : [];
+  const providers = Array.isArray(data?.providers) ? data.providers.filter((provider) => ["expo", "godot-android"].includes(provider.id)) : [];
+  const connectedCount = providers.filter((provider) => provider.connected).length;
 
-  const connectProvider = (provider) => {
+  const connectProvider = async (provider) => {
     setConnectingId(provider.id);
-    fetch(`${API_BASE}/api/mcp`)
-      .then((response) => response.ok ? response.json() : Promise.reject(new Error("Backend tidak merespons")))
-      .then((payload) => {
-        setData(payload);
-        const current = (payload.providers || []).find((item) => item.id === provider.id);
-        if (!current?.connected) setError(`${provider.name} belum terhubung. Tambahkan kredensial resminya di backend, bukan di browser.`);
-      })
-      .catch((err) => setError(err.message || "Koneksi provider gagal diperiksa"))
-      .finally(() => setConnectingId(""));
+    setError("");
+    try {
+      const response = await fetch(`${API_BASE}/api/mcp/connect`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider: provider.id })
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "Koneksi provider gagal diperiksa");
+      await load();
+      if (!payload.connected) setError(payload.message || `${provider.name} belum terhubung. Atur kredensialnya di backend.`);
+    } catch (err) {
+      setError(err.message || "Koneksi provider gagal diperiksa");
+    } finally { setConnectingId(""); }
   };
 
   return (
     <div className="mcp-layer">
-      <section className="mcp-page" role="dialog" aria-modal="true" aria-label="Halaman MCP Tools">
+      <section className="mcp-page" role="dialog" aria-modal="true" aria-label="MCP">
         <header className="mcp-topbar">
-          <button className="mcp-back" type="button" onClick={onClose} aria-label="Kembali ke chat">
+          <button className="mcp-back" type="button" onClick={onClose} aria-label="Kembali" title="Kembali">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>
-            <span>Kembali</span>
           </button>
-          <button className="mcp-refresh" type="button" onClick={load} disabled={loading} aria-label="Segarkan status MCP tools">
+          <button className="mcp-refresh" type="button" onClick={load} disabled={loading} aria-label="Segarkan status" title="Segarkan status">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v5h-5"/></svg>
-            <span>{loading ? "Memuat" : "Segarkan"}</span>
           </button>
         </header>
 
@@ -334,19 +341,18 @@ function McpPage({ onClose }) {
           <div className="mcp-tools-heading">
             <span className="mcp-tools-icon"><McpIcon /></span>
             <div>
-              <p>Model Context Protocol</p>
-              <h1>MCP Tools</h1>
-              <strong>Connect your agent to your project providers</strong>
+              <h1>MCP</h1>
+              <strong>Expo dan Godot untuk mulai coding.</strong>
             </div>
-            <span className="mcp-tools-count">{providers.filter((provider) => provider.connected).length}/{providers.length || 4} terhubung</span>
+            <span className="mcp-tools-count">{connectedCount}/{providers.length || 2} aktif</span>
           </div>
 
-          <p className="mcp-tools-description">Pilih provider untuk memberi agent akses ke repository, deployment, aplikasi mobile, dan proyek game Android melalui MCP. Token hanya dibaca backend dan tidak pernah disimpan di browser.</p>
+          <p className="mcp-tools-description">Status berasal dari pemeriksaan backend, bukan tampilan contoh. Gunakan tombol uji untuk memanggil endpoint resmi atau membaca proyek Godot yang dikonfigurasi.</p>
 
-          {error && <div className="mcp-tools-alert" role="alert"><span>{error}</span><button type="button" onClick={load}>Periksa lagi</button></div>}
+          {error && <div className="mcp-tools-alert" role="alert"><span>{error}</span><button type="button" onClick={load}>Coba lagi</button></div>}
 
           <div className="mcp-provider-grid" aria-busy={loading}>
-            {loading && !providers.length ? [0, 1, 2, 3].map((item) => <div className="mcp-provider-card is-loading" key={item}><i /><b /><em /></div>) : providers.map((provider) => (
+            {loading && !providers.length ? [0, 1].map((item) => <div className="mcp-provider-card is-loading" key={item}><i /><b /><em /></div>) : providers.map((provider) => (
               <article className="mcp-provider-card" key={provider.id}>
                 <div className="mcp-provider-main">
                   <span className={`mcp-provider-mark is-${provider.id}`}><ProviderMark id={provider.id} /></span>
@@ -354,22 +360,23 @@ function McpPage({ onClose }) {
                     <h2>{provider.name}</h2>
                     <p>{provider.kind}</p>
                   </div>
-                  <span className={`mcp-provider-status${provider.connected ? " is-connected" : ""}`}><i />{provider.connected ? "Terhubung" : "Belum terhubung"}</span>
+                  <span className={`mcp-provider-status${provider.connected ? " is-connected" : ""}`}><i />{provider.connected ? "Terhubung" : "Belum aktif"}</span>
                 </div>
+                <p className="mcp-provider-detail">{provider.detail || provider.auth}</p>
+                {provider.project?.name && <p className="mcp-provider-project">Proyek: {provider.project.name}</p>}
+                {provider.tools?.length > 0 && <div className="mcp-provider-capabilities">{provider.tools.slice(0, 8).map((tool) => <span key={tool}>{tool}</span>)}</div>}
                 <div className="mcp-provider-capabilities">
                   {(provider.capabilities || []).map((capability) => <span key={capability}>{capability}</span>)}
                 </div>
                 <div className="mcp-provider-footer">
-                  <small>{provider.auth}</small>
+                  <small>{provider.connected ? "Siap dipakai untuk pekerjaan coding berikutnya." : "Konfigurasi dibaca dari backend saja."}</small>
                   <button type="button" onClick={() => connectProvider(provider)} disabled={connectingId === provider.id}>
-                    {connectingId === provider.id ? "Memeriksa..." : provider.connected ? "Kelola koneksi" : "Hubungkan"}
+                    {connectingId === provider.id ? "Menguji…" : provider.connected ? "Uji koneksi" : "Hubungkan"}
                   </button>
                 </div>
               </article>
             ))}
           </div>
-
-          <p className="mcp-tools-note">{data?.note || "Status provider dibaca dari backend ZousiX."}</p>
         </article>
       </section>
     </div>
@@ -402,6 +409,7 @@ export default function App() {
   const [limitDragging, setLimitDragging] = useState(false);
   const [fileDragging, setFileDragging] = useState(false);
   const [sending, setSending] = useState(false);
+  const [activeJobs, setActiveJobs] = useState(() => loadActiveJobs());
   const [limitOpen, setLimitOpen] = useState(false);
   const [limitSheetHeight, setLimitSheetHeight] = useState(54);
   const limitDragRef = useRef(null);
@@ -422,18 +430,14 @@ export default function App() {
   const inputRef = useRef(null);
   const sidebarCloseTimerRef = useRef(null);
   const scrolledRef = useRef(false);
-  const abortRef = useRef(null);
+  const jobWatchersRef = useRef(new Map());
+  const messagesRef = useRef([]);
+  const activeConversationIdRef = useRef("");
+  const activeJobsRef = useRef(loadActiveJobs());
 
-  // Menutup tab / menyembunyikan halaman di tengah stream: batalkan fetch agar
-  // tidak ada request menggantung yang diwarisi setelah refresh.
-  useEffect(() => {
-    const abort = () => abortRef.current?.abort(new Error("Halaman ditutup saat jawaban masih berjalan."));
-    const onVisibility = () => { if (document.visibilityState === "hidden") abort(); };
-    window.addEventListener("pagehide", abort);
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => { window.removeEventListener("pagehide", abort); document.removeEventListener("visibilitychange", onVisibility); };
-  }, []);
-
+  // PENTING: tidak ada abort saat tab disembunyikan/ditutup. Backend job harus
+  // terus menulis walaupun halaman ditinggalkan; browser hanya menyambung lagi
+  // untuk menampilkan hasil terakhir saat user kembali.
   useEffect(() => () => window.clearTimeout(sidebarCloseTimerRef.current), []);
 
   // Android Chrome dapat menggeser visual viewport saat keyboard terbuka.
@@ -460,6 +464,14 @@ export default function App() {
 
   // Kartu terbuka saat input fokus, ada teks, atau salah satu menu (+ / model) terbuka.
   // Tertutup = kembali jadi pil kecil.
+  useEffect(() => { messagesRef.current = messages; }, [messages]);
+  useEffect(() => { activeConversationIdRef.current = activeConversationId; }, [activeConversationId]);
+  useEffect(() => {
+    activeJobsRef.current = activeJobs;
+    setSending(Object.values(activeJobs).some((job) => job.conversationId === activeConversationIdRef.current && ["queued", "running"].includes(job.status)));
+    try { localStorage.setItem(ACTIVE_JOBS_KEY, JSON.stringify(activeJobs)); } catch {}
+  }, [activeJobs]);
+
   const composerOpen = focused || prompt.length > 0 || toolsOpen;
   const activeConversation = conversations.find((chat) => chat.id === activeConversationId);
   const selectedModel = availableModels.find((item) => item.key === model) || availableModels[0] || null;
@@ -472,7 +484,7 @@ export default function App() {
   const formatTokenCount = (value) => value == null ? "Tidak tersedia" : new Intl.NumberFormat("id-ID").format(value) + " token";
 
   useEffect(() => {
-    if (!fileViewer || !sending) return;
+    if (!fileViewer || !Object.values(activeJobsRef.current).some((job) => job.conversationId === activeConversationIdRef.current && ["queued", "running"].includes(job.status))) return;
     const latest = [...messages].reverse().find((item) => item.role === "assistant")?.content || "";
     const pattern = new RegExp("\\x60{3}([^\\n]*)\\n([\\s\\S]*?)(?:\\x60{3}|$)", "g");
     let match;
@@ -487,7 +499,7 @@ export default function App() {
         break;
       }
     }
-  }, [messages, sending, fileViewer]);
+  }, [messages, fileViewer]);
 
 
   // Menutup menu lampiran saat tap di luar composer atau menekan Escape.
@@ -556,12 +568,128 @@ export default function App() {
 
   // Realtime typing: saat file terbuka dan AI masih menulis, kode mengikuti ujung tulisan.
   useEffect(() => {
-    if (!sending || !fileViewer) return;
+    if (!fileViewer) return;
     const el = fileCodeRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [fileViewer?.code, sending, fileViewer]);
+  }, [fileViewer?.code, fileViewer]);
 
-  function startNewChat() { if (sending) return; setActiveConversationId(""); setMessages([]); setPrompt(""); setToolsOpen(false); setModelOpen(false); setFocused(false); }
+  const upsertActiveJob = useCallback((job) => {
+    if (!job?.id) return;
+    setActiveJobs((items) => {
+      const previous = items[job.id];
+      if (previous && previous.content === job.content && previous.status === job.status && previous.conversationId === job.conversationId) return items;
+      return { ...items, [job.id]: job };
+    });
+  }, []);
+
+  const removeActiveJob = useCallback((jobId) => {
+    setActiveJobs((items) => { const next = { ...items }; delete next[jobId]; return next; });
+  }, []);
+
+  const applyJobToConversation = useCallback((job) => {
+    if (!job?.id || !job.conversationId) return;
+    const apply = (list) => {
+      let changed = false;
+      let next = list.map((item) => {
+        if (item?.role === "assistant" && item.jobId === job.id && (item.content !== job.content || item.jobStatus !== job.status)) {
+          changed = true;
+          return { ...item, content: job.content || "", jobStatus: job.status, jobError: job.error || null };
+        }
+        return item;
+      });
+      const hasPlaceholder = next.some((item) => item?.jobId === job.id);
+      if (!hasPlaceholder) {
+        const userIndex = next.map((item, index) => ({ item, index })).filter(({ item }) => item?.role === "user").at(-1)?.index;
+        const assistantMessage = { role: "assistant", content: job.content || "", jobId: job.id, jobStatus: job.status, jobError: job.error || null };
+        if (typeof userIndex === "number") { next = [...next.slice(0, userIndex + 1), assistantMessage, ...next.slice(userIndex + 1)]; changed = true; }
+      }
+      return changed ? next : list;
+    };
+    const nextConversations = apply(conversations);
+    if (job.conversationId === activeConversationIdRef.current) setMessages((items) => apply(items));
+    if (nextConversations !== conversations) setConversations(nextConversations);
+  }, [conversations]);
+
+  const watchJob = useCallback((jobId, conversationId) => {
+    if (!jobId || jobWatchersRef.current.has(jobId)) return;
+    const watcher = { closed: false, source: null, timer: 0, pollFallback: null };
+    jobWatchersRef.current.set(jobId, watcher);
+    const finish = () => {
+      watcher.closed = true;
+      window.clearTimeout(watcher.timer);
+      window.clearInterval(watcher.pollFallback);
+      try { watcher.source?.close(); } catch {}
+      jobWatchersRef.current.delete(jobId);
+    };
+    const apply = (job) => {
+      if (!job?.id) return;
+      upsertActiveJob({ ...job, conversationId: job.conversationId || conversationId, statusUrl: job.statusUrl, streamUrl: job.streamUrl });
+      applyJobToConversation({ ...job, conversationId: job.conversationId || conversationId });
+      if (["done", "error", "cancelled"].includes(job.status)) {
+        removeActiveJob(job.id);
+        finish();
+        if (job.provider) {
+          fetch(`${API_BASE}/api/quota?provider=${encodeURIComponent(job.provider)}`)
+            .then((response) => response.ok ? response.json() : null)
+            .then((data) => { if (data?.quota) setProviderQuota(data.quota); })
+            .catch(() => {});
+        }
+      }
+    };
+    const pollOnce = async () => {
+      try {
+        const response = await fetch(`${API_BASE}/api/chat-jobs/${encodeURIComponent(jobId)}`);
+        const data = await response.json().catch(() => ({}));
+        if (response.ok && data.job) apply(data.job);
+        else if (response.status === 404) { removeActiveJob(jobId); finish(); }
+      } catch { /* kembali online nanti; polling berikut mencoba lagi */ }
+    };
+    const connect = () => {
+      if (watcher.closed || typeof window.EventSource === "undefined") { watcher.pollFallback = window.setInterval(pollOnce, 1800); pollOnce(); return; }
+      try {
+        const source = new EventSource(`${API_BASE}/api/chat-jobs/${encodeURIComponent(jobId)}/stream`);
+        watcher.source = source;
+        source.addEventListener("snapshot", (event) => { try { apply(JSON.parse(event.data)); } catch {} });
+        source.onerror = () => {
+          try { source.close(); } catch {}
+          if (!watcher.closed && !watcher.pollFallback) {
+            watcher.pollFallback = window.setInterval(pollOnce, 1800);
+            pollOnce();
+          }
+        };
+      } catch {
+        watcher.pollFallback = window.setInterval(pollOnce, 1800);
+        pollOnce();
+      }
+    };
+    pollOnce().finally(() => { if (!watcher.closed) connect(); });
+  }, [applyJobToConversation, removeActiveJob, upsertActiveJob]);
+
+  useEffect(() => {
+    const jobs = loadActiveJobs();
+    for (const job of Object.values(jobs)) {
+      if (job?.id && job?.conversationId) watchJob(job.id, job.conversationId);
+    }
+    const refresh = () => { for (const job of Object.values(activeJobsRef.current)) if (job?.id) watchJob(job.id, job.conversationId); };
+    const onVisibility = () => { if (document.visibilityState === "visible") refresh(); };
+    window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", onVisibility);
+      for (const watcher of jobWatchersRef.current.values()) {
+        watcher.closed = true;
+        window.clearTimeout(watcher.timer);
+        window.clearInterval(watcher.pollFallback);
+        try { watcher.source?.close(); } catch {}
+      }
+      jobWatchersRef.current.clear();
+    };
+  }, [watchJob]);
+
+  function startNewChat() { setActiveConversationId(""); setMessages([]); setPrompt(""); setToolsOpen(false); setModelOpen(false); setFocused(false); }
   function scheduleDropdown(action) { action(); }
   const [closing, setClosing] = useState("");
   function animateOut(name, done) {
@@ -662,7 +790,7 @@ export default function App() {
     const stops = [60, 88, 96];
     setFileSheetHeight(stops.reduce((best, value) => Math.abs(value - fileSheetHeight) < Math.abs(best - fileSheetHeight) ? value : best, stops[0]));
   }
-  function openConversation(chat) { if (sending) return; setActiveConversationId(chat.id); setMessages(sanitizeMessages(chat.messages)); setPrompt(""); setToolsOpen(false); setModelOpen(false); setMenuClosing(true); }
+  function openConversation(chat) { setActiveConversationId(chat.id); setMessages(sanitizeMessages(chat.messages)); setPrompt(""); setToolsOpen(false); setModelOpen(false); setMenuClosing(true); }
 
   useEffect(() => {
     const box = conversationRef.current;
@@ -725,97 +853,77 @@ export default function App() {
     const content = prompt.trim();
     if (!content || sending || !selectedModel) return;
     wasAtBottomRef.current = true;
-    if (!activeConversationId) setActiveConversationId(makeChatId());
-    const history = sanitizeMessages([...messages, { role: "user", content }]).slice(-40);
-    setMessages((items) => [...items, { role: "user", content }, { role: "assistant", content: "" }]);
-    setPrompt(""); setToolsOpen(false); setModelOpen(false); setSending(true);
-    // Stream yang menggantung (provider diam, jaringan putus senyap) dulu membuat
-    // status "Sedang berpikir" selamanya. Sekarang ada batas waktu keras dan
-    // tombol berhenti; halaman yang di-refresh juga tidak mewarisi status ini.
-    const controller = new AbortController();
-    abortRef.current = controller;
-    let idleTimer = 0;
-    const armIdle = () => {
-      window.clearTimeout(idleTimer);
-      idleTimer = window.setTimeout(() => controller.abort(new Error("Stream berhenti — tidak ada data baru dari provider selama 45 detik.")), 45_000);
+    const conversationId = activeConversationId || makeChatId();
+    if (!activeConversationId) { setActiveConversationId(conversationId); activeConversationIdRef.current = conversationId; }
+    const jobId = makeJobId();
+    const history = sanitizeMessages([...messages, { role: "user", content }])
+      .map((item) => ({ role: item.role, content: item.content }))
+      .slice(-40);
+    const userMessage = { role: "user", content };
+    const assistantPlaceholder = { role: "assistant", content: "", jobId, jobStatus: "queued", jobError: null };
+    const initialJob = {
+      id: jobId,
+      conversationId,
+      provider: selectedModel.provider,
+      model: selectedModel.id,
+      content: "",
+      status: "queued",
+      error: null,
+      statusUrl: `/api/chat-jobs/${encodeURIComponent(jobId)}`,
+      streamUrl: `/api/chat-jobs/${encodeURIComponent(jobId)}/stream`
     };
-    const hardTimer = window.setTimeout(() => controller.abort(new Error("Permintaan melebihi batas 5 menit dan dihentikan.")), 5 * 60_000);
+    setMessages((items) => [...items, userMessage, assistantPlaceholder]);
+    setConversations((items) => {
+      const existing = items.find((chat) => chat.id === conversationId);
+      const title = existing?.title || makeChatTitle(content);
+      const chat = { id: conversationId, title, messages: [...sanitizeMessages(existing?.messages || messages), userMessage, assistantPlaceholder], updatedAt: Date.now() };
+      return [chat, ...items.filter((item) => item.id !== conversationId)];
+    });
+    setPrompt(""); setToolsOpen(false); setModelOpen(false);
+    upsertActiveJob(initialJob);
+
     try {
-      const response = await fetch(`${API_BASE}/api/chat`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
-        body: JSON.stringify({ message: content, provider: selectedModel?.provider, model: selectedModel?.id, messages: history, isFirstReply: history.length === 1 })
+      const response = await fetch(`${API_BASE}/api/chat-jobs`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clientJobId: jobId,
+          conversationId,
+          message: content,
+          provider: selectedModel.provider,
+          model: selectedModel.id,
+          messages: history,
+          isFirstReply: history.length === 1
+        })
       });
-      armIdle();
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || "Permintaan AI gagal.");
-      }
-      if (!response.body) throw new Error("Browser tidak mendukung respons dari server.");
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let fullReply = "";
-      let streamError = "";
-      const publish = (text) => {
-        if (typeof text !== "string" || !text) return;
-        fullReply += text;
-        setMessages((items) => items.map((item, index) => index === items.length - 1 && item.role === "assistant" ? { ...item, content: fullReply } : item));
-      };
-      const parseSseLine = (line) => {
-        const trimmed = line.trim();
-        if (!trimmed.startsWith("data:")) return;
-        const payload = trimmed.slice(5).trim();
-        if (!payload || payload === "[DONE]") return;
-        try {
-          const packet = JSON.parse(payload);
-          if (packet.error) {
-            streamError = packet.error.message || packet.error || packet.message || "Provider mengembalikan error.";
-            return;
-          }
-          const choice = packet.choices?.[0];
-          const content = choice?.delta?.content ?? choice?.message?.content ?? choice?.text ?? packet.output_text ?? packet.response;
-          if (typeof content === "string") publish(content);
-          else if (Array.isArray(content)) publish(content.map((part) => typeof part === "string" ? part : part?.text || "").join(""));
-        } catch {
-          // Beberapa provider mengirim potongan event yang belum lengkap.
-        }
-      };
-      while (true) {
-        const { value, done } = await reader.read();
-        if (!done) armIdle();
-        buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
-        for (const line of lines) parseSseLine(line);
-        if (done) break;
-      }
-      if (buffer.trim()) parseSseLine(buffer);
-      if (streamError) throw new Error(streamError);
-      if (!fullReply.trim()) throw new Error("Provider merespons tanpa isi jawaban. Coba lagi atau periksa format respons provider.");
-      // Segarkan sisa limit asli provider setelah respons ini (header rate-limit baru saja diterima server).
-      try {
-        const quotaResponse = await fetch(`${API_BASE}/api/quota?provider=${encodeURIComponent(selectedModel.provider)}`);
-        const quotaData = quotaResponse.ok ? await quotaResponse.json() : null;
-        setProviderQuota(quotaData?.quota || null);
-      } catch { /* gagal refresh kuota tidak boleh menggagalkan jawaban yang sudah diterima */ }
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.job) throw new Error(data.error || "Gagal membuat pekerjaan AI di server.");
+      upsertActiveJob({ ...data.job, conversationId: data.job.conversationId || conversationId });
+      applyJobToConversation({ ...data.job, conversationId: data.job.conversationId || conversationId });
+      // Browser kini hanya mengamati job. SSE/EventSource atau polling dapat
+      // terputus-putus tanpa membatalkan pekerjaan server.
+      watchJob(data.job.id, data.job.conversationId || conversationId);
     } catch (error) {
-      const reason = error?.name === "AbortError"
-        ? (controller.signal.reason instanceof Error ? controller.signal.reason.message : "Jawaban dihentikan.")
-        : (error.message || "Permintaan gagal.");
-      setMessages((items) => {
-        const last = items[items.length - 1];
-        if (!last || last.role !== "assistant") return items;
-        // Jawaban parsial dipertahankan; kegagalan ditambahkan, bukan menimpa isi.
-        const note = last.content.trim() ? `${last.content}\n\n_[Jawaban terputus: ${reason}]_` : `Gagal menghubungi AI: ${reason}`;
-        return items.map((item, index) => index === items.length - 1 ? { ...item, content: note } : item);
-      });
-    } finally {
-      window.clearTimeout(idleTimer);
-      window.clearTimeout(hardTimer);
-      if (abortRef.current === controller) abortRef.current = null;
-      setSending(false);
+      const messageText = `Gagal menghubungi AI: ${error.message || "Permintaan gagal."}`;
+      const failedJob = { ...initialJob, content: messageText, status: "error", error: error.message || "Permintaan gagal.", completedAt: Date.now() };
+      applyJobToConversation(failedJob);
+      removeActiveJob(jobId);
     }
   }
+
+  const stopActiveJob = async () => {
+    const job = [...Object.values(activeJobsRef.current)].reverse().find((item) => item.conversationId === activeConversationIdRef.current && ["queued", "running"].includes(item.status));
+    if (!job?.id) return;
+    try {
+      const response = await fetch(`${API_BASE}/api/chat-jobs/${encodeURIComponent(job.id)}/cancel`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: "Dihentikan oleh pengguna." })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (response.ok && data.job) { applyJobToConversation(data.job); removeActiveJob(job.id); }
+    } catch {
+      removeActiveJob(job.id);
+    }
+  };
 
   return (
     <main className="app-shell">
@@ -882,7 +990,7 @@ export default function App() {
         {messages.length === 0 ? <div className="welcome"><div className="welcome-symbol"><SparkMark /></div><h1>Mau mengerjakan apa hari ini?</h1></div> :
           <div className="message-list">{messages.map((message, index) => message.role === "user"
             ? <article className="user-message" key={activeConversationId + index}>{message.content}</article>
-            : <AssistantMessage key={activeConversationId + index} messageId={`${activeConversationId}:${index}`} content={message.content} streaming={sending && index === messages.length - 1} onOpenFile={openFileViewer} />)}</div>}
+            : <AssistantMessage key={message.jobId || activeConversationId + index} messageId={`${activeConversationId}:${index}`} content={message.content} streaming={Boolean(message.jobId && ["queued", "running"].includes(message.jobStatus || ""))} onOpenFile={openFileViewer} />)}</div>}
       </section>
       {messages.length > 0 && !atBottom && <button type="button" className="jump-bottom" aria-label="Ke pesan terbaru" onClick={() => { const box = conversationRef.current; if (box) box.scrollTo({ top: box.scrollHeight, behavior: "smooth" }); }}>↓ Terbaru</button>}
 
@@ -913,7 +1021,7 @@ export default function App() {
 
         </div>
         {sending
-          ? <button className="composer-send is-stop" type="button" aria-label="Berhenti menjawab" title="Berhenti" onClick={() => abortRef.current?.abort(new Error("Dihentikan oleh pengguna."))}><span className="composer-stop-square" aria-hidden="true" /></button>
+          ? <button className="composer-send is-stop" type="button" aria-label="Berhenti menjawab" title="Berhenti" onClick={stopActiveJob}><span className="composer-stop-square" aria-hidden="true" /></button>
           : <button className="composer-send" type="submit" aria-label="Kirim pesan" disabled={!prompt.trim() || !selectedModel}><SendIcon /></button>}
         </div>
       </form>

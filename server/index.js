@@ -1,7 +1,8 @@
 import "dotenv/config";
 import express from "express";
 import { watch } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { constants, statSync, readFileSync } from "node:fs";
+import { access, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import cors from "cors";
 import rateLimit from "express-rate-limit";
@@ -24,7 +25,13 @@ const allowedOrigin = process.env.ALLOWED_ORIGIN || "*";
 
 app.use(cors({ origin: allowedOrigin === "*" ? true : allowedOrigin.split(",").map((v) => v.trim()) }));
 app.use(express.json({ limit: "1mb" }));
-app.use("/api", rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: "draft-7", legacyHeaders: false }));
+// Job polling/SSE dibuat ringan dan dapat disambungkan ulang tanpa memakai kuota
+// pembuatan jawaban pengguna; pembuatan job tetap ikut rate limit umum.
+app.use("/api", rateLimit({
+  windowMs: 60_000, limit: process.env.NODE_ENV === "test" ? 10000 : 20,
+  standardHeaders: "draft-7", legacyHeaders: false,
+  skip: (req) => req.method === "GET" && (req.path.startsWith("/jobs/") || req.path.startsWith("/chat-jobs/"))
+}));
 
 
 
@@ -176,43 +183,98 @@ function buildRepairMessage(violations) {
   ].join("\n");
 }
 
-function mcpProviders() {
+async function expoMcpStatus() {
+  const token = process.env.EXPO_TOKEN || "";
+  if (!token) return { connected: false, reachable: false, detail: "EXPO_TOKEN belum diatur di backend.", account: null };
+  try {
+    const response = await fetch("https://api.expo.dev/graphql", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ query: "query { viewer { id username } }" }),
+      signal: AbortSignal.timeout(8000)
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload.errors?.length) {
+      const detail = payload.errors?.[0]?.message || `Expo API membalas HTTP ${response.status}.`;
+      return { connected: false, reachable: true, detail: `EXPO_TOKEN ditemukan, tetapi belum valid: ${detail}`, account: null };
+    }
+    const viewer = payload.data?.viewer;
+    return { connected: Boolean(viewer), reachable: true, detail: viewer ? `Terhubung ke akun Expo ${viewer.username || viewer.id}.` : "Expo tidak mengembalikan akun dari token ini.", account: viewer ? { id: viewer.id, username: viewer.username || null } : null };
+  } catch (error) {
+    return { connected: false, reachable: false, detail: `EXPO_TOKEN ditemukan, tetapi Expo API tidak dapat dijangkau: ${error.message}`, account: null };
+  }
+}
+
+function godotProjectInfo(projectPath) {
+  if (!projectPath) return null;
+  const fullPath = path.isAbsolute(projectPath) ? projectPath : path.resolve(process.cwd(), projectPath);
+  const configPath = path.join(fullPath, "project.godot");
+  try {
+    const raw = readFileSync(configPath, "utf8");
+    const name = raw.match(/(?:^|\n)config\/name\s*=\s*"([^"]*)"/)?.[1] || raw.match(/(?:^|\n)config_name\s*=\s*"([^"]*)"/)?.[1] || null;
+    const version = raw.match(/(?:^|\n)config_version\s*=\s*([0-9]+)/)?.[1] || null;
+    return { projectPath: fullPath, projectName: name, configVersion: version, configBytes: Buffer.byteLength(raw) };
+  } catch { return null; }
+}
+
+async function godotMcpPing() {
+  const url = process.env.GODOT_MCP_URL || "";
+  if (!url) return null;
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+      signal: AbortSignal.timeout(8000)
+    });
+    const raw = await response.text();
+    let payload = null;
+    try { payload = JSON.parse(raw); } catch {
+      for (const line of raw.split(/\r?\n/)) if (line.trim().startsWith("data:")) { try { payload = JSON.parse(line.trim().slice(5)); break; } catch {} }
+    }
+    const tools = payload?.result?.tools || payload?.result?.content || null;
+    return { ok: response.ok && !payload?.error, reachable: true, status: response.status, tools: Array.isArray(tools) ? tools.map((tool) => tool?.name).filter(Boolean).slice(0, 80) : [] };
+  } catch (error) { return { ok: false, reachable: false, detail: error.message }; }
+}
+
+async function mcpProviders() {
+  const expo = await expoMcpStatus();
+  const project = godotProjectInfo(process.env.GODOT_PROJECT_PATH || "");
+  const bridge = await godotMcpPing();
+  const godotConnected = Boolean(bridge?.ok || project);
+  const godotDetail = bridge?.ok
+    ? `Bridge MCP Godot aktif dan merespons tools/list${bridge.tools.length ? ` (${bridge.tools.length} tools)` : ""}${project ? `; proyek ${project.projectName || "Godot"} juga terbaca.` : "."}`
+    : project
+      ? `Proyek Godot terbaca di backend: ${project.projectName || path.basename(project.projectPath)}${bridge ? `; bridge MCP tidak aktif (${bridge.detail || `HTTP ${bridge.status}`}), tetapi file proyek dapat dibuka lewat GODOT_PROJECT_PATH.` : ". Atur GODOT_MCP_URL untuk tools runtime penuh."}`
+      : bridge
+        ? `Bridge GODOT_MCP_URL ditemukan, tetapi belum aktif (${bridge.detail || `HTTP ${bridge.status}`}).`
+        : "Atur GODOT_PROJECT_PATH dan/atau GODOT_MCP_URL di backend.";
   return [
-    {
-      id: "github",
-      name: "GitHub",
-      kind: "Repository & code hosting",
-      auth: "Personal Access Token / OAuth",
-      capabilities: ["Repositories", "Issues & pull requests", "Actions"],
-      connected: Boolean(process.env.GITHUB_TOKEN || process.env.GITHUB_PERSONAL_ACCESS_TOKEN),
-      endpoint: null
-    },
-    {
-      id: "vercel",
-      name: "Vercel",
-      kind: "Deployment & hosting",
-      auth: "Access Token / OAuth",
-      capabilities: ["Projects", "Deployments", "Domains & environment"],
-      connected: Boolean(process.env.VERCEL_TOKEN),
-      endpoint: null
-    },
     {
       id: "expo",
       name: "Expo",
-      kind: "React Native & mobile apps",
+      kind: "React Native & aplikasi mobile",
       auth: "Expo Access Token",
-      capabilities: ["Projects", "EAS builds", "Updates & submissions"],
-      connected: Boolean(process.env.EXPO_TOKEN),
-      endpoint: null
+      capabilities: ["Project coding", "EAS workflow", "Status akun"],
+      connected: expo.connected,
+      reachable: expo.reachable,
+      detail: expo.detail,
+      account: expo.account,
+      endpoint: "https://api.expo.dev/graphql",
+      tools: expo.connected ? ["account/viewer"] : []
     },
     {
       id: "godot-android",
       name: "Godot Engine · Android",
       kind: "Game development & Android export",
       auth: "Project path / local bridge",
-      capabilities: ["Project files", "Android export", "Build pipeline"],
-      connected: Boolean(process.env.GODOT_PROJECT_PATH || process.env.GODOT_MCP_URL),
-      endpoint: process.env.GODOT_MCP_URL || null
+      capabilities: ["Baca project.godot", "Coding GDScript", "Android export"],
+      connected: godotConnected,
+      reachable: Boolean(bridge?.reachable || project),
+      detail: godotDetail,
+      project: project ? { name: project.projectName, path: project.projectPath, configVersion: project.configVersion } : null,
+      endpoint: process.env.GODOT_MCP_URL || null,
+      tools: bridge?.tools || []
     }
   ];
 }
@@ -220,21 +282,30 @@ function mcpProviders() {
 app.get("/health", (_req, res) => res.json({ ok: true, service: "zousix-api" }));
 // Status MCP dibangun server-side dari konfigurasi nyata. Belum ada server MCP
 // yang didefinisikan operator, jadi daftarnya secara jujur kosong (bukan contoh palsu).
-app.get("/api/mcp", (_req, res) => {
-  const providers = mcpProviders();
+app.get("/api/mcp", async (_req, res) => {
+  const providers = await mcpProviders();
   res.json({
     providers,
     servers: providers.filter((provider) => provider.connected).map((provider) => ({
       id: provider.id,
       name: provider.name,
-      transport: "MCP provider",
-      connected: true
+      transport: provider.id === "expo" ? "Expo GraphQL bridge" : "Godot local bridge",
+      connected: true,
+      tools: provider.tools || []
     })),
     runtimeReady: true,
     note: providers.some((provider) => provider.connected)
-      ? "Provider berikut terbaca dari konfigurasi backend. Kredensial tidak pernah dikirim ke browser."
-      : "Provider MCP sudah tersedia di katalog. Tambahkan token/path resminya di backend agar statusnya terhubung; kredensial tidak disimpan di browser."
+      ? "Status di bawah ini hasil pemeriksaan nyata ke provider dari backend. Kredensial tidak pernah dikirim ke browser."
+      : "Belum ada koneksi aktif. Tambahkan token/path resminya di backend; kredensial tidak disimpan di browser."
   });
+});
+
+app.post("/api/mcp/connect", async (req, res) => {
+  const providerId = String(req.body?.provider || "");
+  const providers = await mcpProviders();
+  const provider = providers.find((item) => item.id === providerId);
+  if (!provider) return res.status(404).json({ error: "Provider tidak dikenal. Pilih Expo atau Godot." });
+  return res.json({ provider, connected: provider.connected, message: provider.detail });
 });
 async function getCatalog(providerId) {
   const config = providers[providerId];
@@ -313,6 +384,398 @@ app.post("/api/test", async (req, res) => {
     if (!text.trim()) return res.status(502).json({ error: "Provider menerima koneksi tetapi model tidak mengirim isi jawaban. Pilih model chat yang kompatibel, bukan model audio atau classifier." });
     res.json({ ok: true, message: "Koneksi provider berhasil dan model mengirim jawaban.", model });
   } catch (error) { res.status(400).json({ error: error.message }); }
+});
+
+/* ------------------------------------------------------------------ chat jobs
+   Model pekerjaan ala GPT untuk website: browser hanya MEMBUAT dan MELIHAT job.
+   Backend yang memanggil provider dan mengakumulasi jawabannya, sehingga tab
+   dapat disembunyikan, ditutup, di-refresh, atau berpindah percakapan tanpa
+   menghentikan pekerjaan. Hasil disimpan ke disk agar restart backend singkat
+   tidak menghapus status/replay; batas penyimpanan dibuat konservatif. */
+const chatJobsFile = process.env.ZOUSIX_JOBS_FILE || path.join(process.cwd(), ".zousix-chat-jobs.json");
+const chatJobs = new Map();
+const chatJobSubscribers = new Map();
+const TERMINAL_JOB_STATUSES = new Set(["done", "error", "cancelled"]);
+let chatJobsReady = null;
+let chatJobSaveTimer = 0;
+let chatJobSavePromise = Promise.resolve();
+
+function publicChatJob(job) {
+  if (!job) return null;
+  return {
+    id: job.id,
+    conversationId: job.conversationId || null,
+    provider: job.provider || null,
+    model: job.model || null,
+    content: job.content || "",
+    status: job.status,
+    error: job.error || null,
+    createdAt: job.createdAt,
+    startedAt: job.startedAt || null,
+    updatedAt: job.updatedAt,
+    completedAt: job.completedAt || null,
+    statusUrl: `/api/chat-jobs/${encodeURIComponent(job.id)}`,
+    streamUrl: `/api/chat-jobs/${encodeURIComponent(job.id)}/stream`
+  };
+}
+
+function pruneChatJobs() {
+  const now = Date.now();
+  for (const [id, job] of chatJobs.entries()) {
+    if (TERMINAL_JOB_STATUSES.has(job.status) && job.updatedAt && now - job.updatedAt > 24 * 60 * 60 * 1000) chatJobs.delete(id);
+  }
+  const terminal = [...chatJobs.values()].filter((job) => TERMINAL_JOB_STATUSES.has(job.status)).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  for (const job of terminal.slice(100)) chatJobs.delete(job.id);
+}
+
+async function writeChatJobsNow() {
+  pruneChatJobs();
+  const payload = JSON.stringify([...chatJobs.values()].map(({ controller, ...job }) => job), null, 2);
+  await mkdir(path.dirname(chatJobsFile), { recursive: true });
+  const temporary = `${chatJobsFile}.tmp`;
+  await writeFile(temporary, payload, "utf8");
+  await rename(temporary, chatJobsFile);
+}
+
+function scheduleChatJobsSave(delay = 450) {
+  clearTimeout(chatJobSaveTimer);
+  chatJobSaveTimer = setTimeout(() => {
+    chatJobSavePromise = chatJobSavePromise.then(() => writeChatJobsNow()).catch((error) => console.warn("Tidak dapat menyimpan job chat:", error.message));
+  }, delay);
+}
+
+async function loadChatJobs() {
+  try {
+    const items = JSON.parse(await readFile(chatJobsFile, "utf8"));
+    if (Array.isArray(items)) {
+      for (const raw of items) {
+        if (!raw?.id || typeof raw.content !== "string") continue;
+        const wasRunning = ["queued", "running"].includes(raw.status);
+        const job = {
+          ...raw,
+          controller: null,
+          // Tidak ada proses provider yang masih hidup setelah restart backend;
+          // konten yang sudah terkumpul tetap tersedia dan user dapat mencoba lagi.
+          status: wasRunning ? "error" : raw.status,
+          error: wasRunning ? (raw.content.trim() ? "Backend restart saat jawaban sedang ditulis. Hasil parsial tersimpan; kirim ulang untuk melanjutkan." : "Backend restart saat jawaban sedang ditulis. Kirim ulang pesan.") : (raw.error || null),
+          completedAt: wasRunning ? (raw.completedAt || Date.now()) : (raw.completedAt || null),
+          updatedAt: Date.now()
+        };
+        chatJobs.set(job.id, job);
+      }
+    }
+  } catch (error) {
+    if (error.code !== "ENOENT") console.warn("Tidak dapat membaca job chat tersimpan:", error.message);
+  }
+  pruneChatJobs();
+  await writeChatJobsNow().catch(() => {});
+}
+
+function ensureChatJobsReady() {
+  if (!chatJobsReady) chatJobsReady = loadChatJobs();
+  return chatJobsReady;
+}
+
+function notifyChatJob(job) {
+  const subscribers = chatJobSubscribers.get(job.id);
+  if (!subscribers?.size) return;
+  const payload = `event: snapshot\ndata: ${JSON.stringify(publicChatJob(job))}\n\n`;
+  for (const res of [...subscribers]) {
+    try { res.write(payload); } catch { subscribers.delete(res); }
+  }
+}
+
+function touchChatJob(job, { notify = true, save = true } = {}) {
+  job.updatedAt = Date.now();
+  if (save) scheduleChatJobsSave();
+  if (notify) notifyChatJob(job);
+}
+
+function appendChatJobText(job, text) {
+  if (typeof text !== "string" || !text || TERMINAL_JOB_STATUSES.has(job.status)) return;
+  job.content += text;
+  job.lastEventAt = Date.now();
+  touchChatJob(job);
+}
+
+function finishChatJob(job, status, error = null) {
+  if (TERMINAL_JOB_STATUSES.has(job.status)) return;
+  if (status === "error" && !job.content.trim() && error) job.content = `Gagal menghubungi AI: ${error}`;
+  if (status === "error" && job.content.trim() && error && !job.content.includes("[Jawaban terputus:")) job.content += `\n\n_[Jawaban terputus: ${error}]_`;
+  if (status === "cancelled" && !job.content.trim()) job.content = "Jawaban dihentikan oleh pengguna.";
+  if (status === "cancelled" && job.content.trim() && !job.content.includes("dihentikan oleh pengguna")) job.content += "\n\n_[Jawaban dihentikan oleh pengguna.]_";
+  job.status = status;
+  job.error = error || null;
+  job.completedAt = Date.now();
+  touchChatJob(job, { save: false });
+  scheduleChatJobsSave(0);
+}
+
+function cancelChatJob(job, reason = "Dihentikan oleh pengguna.") {
+  if (!job || TERMINAL_JOB_STATUSES.has(job.status)) return job;
+  finishChatJob(job, "cancelled", reason);
+  try { job.controller?.abort(new Error(reason)); } catch {}
+  return job;
+}
+
+function extractChatText(packet) {
+  const choice = packet?.choices?.[0];
+  const content = choice?.delta?.content ?? choice?.message?.content ?? choice?.text ?? packet?.output_text ?? packet?.response;
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) return content.map((part) => typeof part === "string" ? part : part?.text || "").join("");
+  return "";
+}
+
+async function runChatJob(job, settings, body) {
+  if (TERMINAL_JOB_STATUSES.has(job.status)) return;
+  const controller = new AbortController();
+  job.controller = controller;
+  job.status = "running";
+  job.startedAt = job.startedAt || Date.now();
+  job.lastEventAt = Date.now();
+  touchChatJob(job);
+
+  const watchdog = setInterval(() => {
+    if (TERMINAL_JOB_STATUSES.has(job.status)) return;
+    if (job.content || job.startedAt) {
+      if (Date.now() - (job.lastEventAt || job.startedAt || job.createdAt) > 120_000) {
+        try { controller.abort(new Error("Provider berhenti mengirim data selama 120 detik.")); } catch {}
+      }
+    }
+  }, 10_000);
+
+  try {
+    if (process.env.ZOUSIX_TEST_PROVIDER === "1") {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      appendChatJobText(job, "Jawaban ini ditulis oleh job backend. ");
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      if (controller.signal.aborted) throw controller.signal.reason || new Error("Dibatalkan.");
+      appendChatJobText(job, "Tab boleh ditinggalkan; pekerjaan tetap selesai di server.");
+      finishChatJob(job, "done");
+      return;
+    }
+
+    const message = String(body?.message || "").trim();
+    const conversationMessages = Array.isArray(body?.messages) ? body.messages : [];
+    const latestUserText = [...conversationMessages].reverse().find((item) => item?.role === "user" && typeof item.content === "string")?.content || message;
+    const taskText = `${message}\n${latestUserText}`.toLowerCase();
+    const isDesignTask = /\b(ui|ux|website|web app|landing page|dashboard|portfolio|homepage|interface|layout|component|figma|desain|tampilan|halaman|frontend|css|html)\b/.test(taskText);
+    const { baseUrl, model, key, provider } = settings;
+
+    const headerTimer = setTimeout(() => { try { controller.abort(new Error("Provider tidak mengirim respons selama 60 detik.")); } catch {} }, 60_000);
+    let response;
+    try {
+      response = await fetch(`${baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model,
+          stream: true,
+          messages: [
+            { role: "system", content: getSystemPrompt(isDesignTask) },
+            ...conversationMessages
+              .filter((item) => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string" && item.content.trim())
+              .slice(-40)
+              .map((item) => ({ role: item.role, content: item.content.slice(0, 30000) }))
+          ]
+        })
+      });
+    } finally { clearTimeout(headerTimer); }
+
+    rememberQuotaHeaders(provider, response.headers);
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => "");
+      let errorMessage = `Provider returned HTTP ${response.status}`;
+      let providerCode = null;
+      let errorType = null;
+      try {
+        const parsed = JSON.parse(errorText);
+        const providerError = parsed.error || parsed;
+        errorMessage = providerError.message || parsed.message || errorMessage;
+        providerCode = providerError.code || null;
+        errorType = providerError.metadata?.error_type || providerError.metadata?.provider_code || null;
+      } catch {}
+      const details = [`HTTP ${response.status}`, providerCode ? `code ${providerCode}` : "", errorType ? `type ${errorType}` : ""].filter(Boolean).join(" · ");
+      throw new Error(`${details}: ${errorMessage}`);
+    }
+    if (!response.body) throw new Error("Provider tidak mengirim response body.");
+
+    const contentType = response.headers.get("content-type") || "";
+    if (!contentType.includes("text/event-stream")) {
+      const raw = await response.text();
+      let parsed;
+      try { parsed = JSON.parse(raw); } catch { parsed = null; }
+      if (parsed?.error) throw new Error(parsed.error.message || parsed.message || "Provider mengembalikan error.");
+      const text = extractChatText(parsed);
+      if (!text.trim()) throw new Error("Provider merespons HTTP 200 tetapi tidak menyertakan isi jawaban.");
+      let finalText = text;
+      if (isDesignTask) {
+        const violations = fatalDesignViolations(text);
+        if (violations.length) {
+          const repair = await fetch(`${baseUrl}/chat/completions`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+            signal: controller.signal,
+            body: JSON.stringify({ model, stream: false, messages: [
+              { role: "system", content: getSystemPrompt(true) },
+              { role: "user", content: buildRepairMessage(violations) }
+            ] })
+          }).catch(() => null);
+          if (repair?.ok) {
+            const rd = await repair.json().catch(() => null);
+            const repaired = extractChatText(rd);
+            if (repaired.trim() && (!fatalDesignViolations(repaired).length || fatalDesignViolations(repaired).length < violations.length)) finalText = repaired;
+          }
+        }
+      }
+      // JSON non-stream diterbitkan bertahap ke job agar tab yang kembali tetap
+      // melihat progres, bukan satu lompatan biner.
+      for (let offset = 0; offset < finalText.length; offset += 600) {
+        appendChatJobText(job, finalText.slice(offset, offset + 600));
+        if (controller.signal.aborted) throw controller.signal.reason || new Error("Dibatalkan.");
+        await new Promise((resolve) => setTimeout(resolve, 12));
+      }
+      finishChatJob(job, "done");
+      return;
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let streamError = "";
+    const parsePacket = (rawPacket) => {
+      for (const line of String(rawPacket).split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith("data:")) continue;
+        const payload = trimmed.slice(5).trim();
+        if (!payload || payload === "[DONE]") continue;
+        try {
+          const packet = JSON.parse(payload);
+          if (packet.error) { streamError = packet.error.message || packet.error || packet.message || "Provider mengembalikan error."; continue; }
+          appendChatJobText(job, extractChatText(packet));
+        } catch { /* event belum lengkap */ }
+      }
+    };
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (value?.length) {
+          job.lastEventAt = Date.now();
+          buffer += decoder.decode(value, { stream: !done });
+          const packets = buffer.split(/\r?\n\r?\n/);
+          buffer = packets.pop() || "";
+          for (const packet of packets) parsePacket(packet);
+        }
+        if (done) break;
+      }
+      buffer += decoder.decode();
+      if (buffer.trim()) parsePacket(buffer);
+    } finally {
+      try { reader.releaseLock(); } catch {}
+    }
+    if (streamError) throw new Error(streamError);
+    if (!job.content.trim()) throw new Error("Provider merespons tanpa isi jawaban. Coba lagi atau periksa format respons provider.");
+    finishChatJob(job, "done");
+  } catch (error) {
+    if (TERMINAL_JOB_STATUSES.has(job.status)) return;
+    const wasAborted = error?.name === "AbortError" || controller.signal.aborted;
+    const reason = controller.signal.reason instanceof Error ? controller.signal.reason.message : (error.message || "Permintaan gagal.");
+    finishChatJob(job, wasAborted ? "cancelled" : "error", reason);
+  } finally {
+    clearInterval(watchdog);
+    job.controller = null;
+    touchChatJob(job, { save: false });
+    scheduleChatJobsSave(0);
+  }
+}
+
+app.post("/api/chat-jobs", async (req, res) => {
+  try {
+    await ensureChatJobsReady();
+    const clientJobId = String(req.body?.clientJobId || "").trim().slice(0, 100);
+    if (clientJobId && chatJobs.has(clientJobId)) return res.status(200).json({ job: publicChatJob(chatJobs.get(clientJobId)) });
+    const settings = process.env.ZOUSIX_TEST_PROVIDER === "1"
+      ? { provider: "test", baseUrl: "", model: "background-test", key: "test" }
+      : getProviderSettings(req);
+    const message = String(req.body?.message || "").trim();
+    if (!message) return res.status(400).json({ error: "Pesan tidak boleh kosong." });
+    if (message.length > 20_000) return res.status(413).json({ error: "Pesan terlalu panjang." });
+    const id = clientJobId || `job-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    const job = {
+      id,
+      conversationId: String(req.body?.conversationId || "").trim().slice(0, 100) || null,
+      provider: settings.provider,
+      model: settings.model,
+      content: "",
+      status: "queued",
+      error: null,
+      createdAt: Date.now(),
+      startedAt: null,
+      updatedAt: Date.now(),
+      completedAt: null,
+      lastEventAt: Date.now(),
+      controller: null
+    };
+    chatJobs.set(job.id, job);
+    touchChatJob(job, { save: false });
+    scheduleChatJobsSave(0);
+    void runChatJob(job, settings, req.body || {});
+    return res.status(202).json({ job: publicChatJob(job) });
+  } catch (error) { return res.status(400).json({ error: error.message || "Gagal membuat pekerjaan AI." }); }
+});
+
+app.get("/api/chat-jobs", async (req, res) => {
+  await ensureChatJobsReady();
+  const status = String(req.query.status || "");
+  const conversationId = String(req.query.conversationId || "");
+  const jobs = [...chatJobs.values()]
+    .filter((job) => !status || job.status === status)
+    .filter((job) => !conversationId || job.conversationId === conversationId)
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+    .slice(0, 50)
+    .map(publicChatJob);
+  res.json({ jobs });
+});
+
+app.get("/api/chat-jobs/:id", async (req, res) => {
+  await ensureChatJobsReady();
+  const job = chatJobs.get(String(req.params.id));
+  if (!job) return res.status(404).json({ error: "Pekerjaan tidak ditemukan atau sudah kedaluwarsa." });
+  return res.json({ job: publicChatJob(job) });
+});
+
+app.get("/api/chat-jobs/:id/stream", async (req, res) => {
+  await ensureChatJobsReady();
+  const job = chatJobs.get(String(req.params.id));
+  if (!job) return res.status(404).json({ error: "Pekerjaan tidak ditemukan atau sudah kedaluwarsa." });
+  res.status(200);
+  res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
+  const sendSnapshot = () => { try { res.write(`event: snapshot\ndata: ${JSON.stringify(publicChatJob(job))}\n\n`); } catch {} };
+  sendSnapshot();
+  if (TERMINAL_JOB_STATUSES.has(job.status)) { res.end(); return; }
+  let subscribers = chatJobSubscribers.get(job.id);
+  if (!subscribers) { subscribers = new Set(); chatJobSubscribers.set(job.id, subscribers); }
+  subscribers.add(res);
+  const heartbeat = setInterval(() => { try { res.write(": ping\n\n"); } catch {} }, 15_000);
+  const cleanup = () => {
+    clearInterval(heartbeat);
+    subscribers.delete(res);
+    if (!subscribers.size) chatJobSubscribers.delete(job.id);
+  };
+  req.on("close", cleanup);
+  res.on("close", cleanup);
+});
+
+app.post("/api/chat-jobs/:id/cancel", async (req, res) => {
+  await ensureChatJobsReady();
+  const job = chatJobs.get(String(req.params.id));
+  if (!job) return res.status(404).json({ error: "Pekerjaan tidak ditemukan atau sudah kedaluwarsa." });
+  cancelChatJob(job, String(req.body?.reason || "Dihentikan oleh pengguna."));
+  return res.json({ job: publicChatJob(job) });
 });
 
 app.post("/api/chat", async (req, res) => {
@@ -465,5 +928,7 @@ app.post("/api/chat", async (req, res) => {
     else if (!res.destroyed) res.end();
   }
 });
+
+void ensureChatJobsReady().catch((error) => console.warn("Tidak dapat memuat job chat:", error.message));
 
 app.listen(port, "0.0.0.0", () => console.log(`ZousiX API listening on ${port}`));
