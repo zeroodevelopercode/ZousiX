@@ -8,6 +8,13 @@ function MenuIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d
 function GhostIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V10a7 7 0 0 1 14 0v9l-3-2-4 2-4-2-3 2Z" /><path d="M9 10h.01M15 10h.01" /></svg>; }
 function UserIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.3" /><path d="M5.5 20a6.5 6.5 0 0 1 13 0" /></svg>; }
 const CHAT_STORAGE_KEY = "zousix.conversations.v1";
+// Pesan asisten kosong adalah sisa stream yang terputus (mis. halaman di-refresh
+// di tengah jawaban). Ia tidak pernah valid sebagai riwayat: tampilannya akan
+// selamanya menjadi "Sedang berpikir", jadi dibersihkan setiap kali dimuat.
+const sanitizeMessages = (list) => (Array.isArray(list) ? list : []).filter((item) =>
+  item && (item.role === "user" || item.role === "assistant") &&
+  typeof item.content === "string" && item.content.trim() !== ""
+);
 const ACTIVE_CHAT_KEY = "zousix.activeConversation.v1";
 function makeChatId() { return globalThis.crypto?.randomUUID?.() || ("chat-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8)); }
 function makeChatTitle(value) { const title = String(value || "").trim().replace(/\s+/g, " "); return title.length > 48 ? title.slice(0, 47).trimEnd() + "…" : title; }
@@ -170,7 +177,7 @@ function AssistantMessage({ content, streaming, messageId, onOpenFile }) {
     try { const all = loadFeedback(); if (next) all[messageId] = next; else delete all[messageId]; localStorage.setItem(FEEDBACK_KEY, JSON.stringify(all)); } catch {}
   };
   return <article className={`assistant-message${typing ? " is-typing" : ""}`}>
-    {content ? <MessageContent content={content.slice(0, shown)} live={typing} onOpenFile={onOpenFile} /> : <div className="zx-thinking"><SparkMark /><span>Sedang berpikir</span></div>}
+    {content ? <MessageContent content={content.slice(0, shown)} live={typing} onOpenFile={onOpenFile} /> : <div className="zx-thinking"><SparkMark /><span>{streaming ? "Sedang berpikir — ketuk Berhenti untuk menghentikan" : "Tidak ada jawaban"}</span></div>}
     {!typing && content && <div className="zx-actions">
       <CopyButton text={content} />
       <button type="button" className={`zx-vote${feedback === "like" ? " is-on" : ""}`} aria-pressed={feedback === "like"} aria-label="Jawaban ini membantu" title="Membantu" onClick={() => chooseFeedback("like")}><ThumbUpIcon /></button>
@@ -377,7 +384,7 @@ export default function App() {
   const [headerExpanded, setHeaderExpanded] = useState(false);
   const [conversations, setConversations] = useState(() => { try { const saved = JSON.parse(localStorage.getItem(CHAT_STORAGE_KEY) || "[]"); return Array.isArray(saved) ? saved : []; } catch { return []; } });
   const [activeConversationId, setActiveConversationId] = useState(() => localStorage.getItem(ACTIVE_CHAT_KEY) || "");
-  const [messages, setMessages] = useState(() => { try { const saved = JSON.parse(localStorage.getItem(CHAT_STORAGE_KEY) || "[]"); const activeId = localStorage.getItem(ACTIVE_CHAT_KEY); return Array.isArray(saved) ? (saved.find((chat) => chat.id === activeId)?.messages || []) : []; } catch { return []; } });
+  const [messages, setMessages] = useState(() => { try { const saved = JSON.parse(localStorage.getItem(CHAT_STORAGE_KEY) || "[]"); const activeId = localStorage.getItem(ACTIVE_CHAT_KEY); return Array.isArray(saved) ? sanitizeMessages(saved.find((chat) => chat.id === activeId)?.messages) : []; } catch { return []; } });
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuClosing, setMenuClosing] = useState(false);
   const [chatQuery, setChatQuery] = useState("");
@@ -415,6 +422,17 @@ export default function App() {
   const inputRef = useRef(null);
   const sidebarCloseTimerRef = useRef(null);
   const scrolledRef = useRef(false);
+  const abortRef = useRef(null);
+
+  // Menutup tab / menyembunyikan halaman di tengah stream: batalkan fetch agar
+  // tidak ada request menggantung yang diwarisi setelah refresh.
+  useEffect(() => {
+    const abort = () => abortRef.current?.abort(new Error("Halaman ditutup saat jawaban masih berjalan."));
+    const onVisibility = () => { if (document.visibilityState === "hidden") abort(); };
+    window.addEventListener("pagehide", abort);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => { window.removeEventListener("pagehide", abort); document.removeEventListener("visibilitychange", onVisibility); };
+  }, []);
 
   useEffect(() => () => window.clearTimeout(sidebarCloseTimerRef.current), []);
 
@@ -644,7 +662,7 @@ export default function App() {
     const stops = [60, 88, 96];
     setFileSheetHeight(stops.reduce((best, value) => Math.abs(value - fileSheetHeight) < Math.abs(best - fileSheetHeight) ? value : best, stops[0]));
   }
-  function openConversation(chat) { if (sending) return; setActiveConversationId(chat.id); setMessages(Array.isArray(chat.messages) ? chat.messages : []); setPrompt(""); setToolsOpen(false); setModelOpen(false); setMenuClosing(true); }
+  function openConversation(chat) { if (sending) return; setActiveConversationId(chat.id); setMessages(sanitizeMessages(chat.messages)); setPrompt(""); setToolsOpen(false); setModelOpen(false); setMenuClosing(true); }
 
   useEffect(() => {
     const box = conversationRef.current;
@@ -708,16 +726,26 @@ export default function App() {
     if (!content || sending || !selectedModel) return;
     wasAtBottomRef.current = true;
     if (!activeConversationId) setActiveConversationId(makeChatId());
-    const history = [...messages, { role: "user", content }]
-      .filter((item) => (item.role === "user" || item.role === "assistant") && typeof item.content === "string" && item.content.trim())
-      .slice(-40);
+    const history = sanitizeMessages([...messages, { role: "user", content }]).slice(-40);
     setMessages((items) => [...items, { role: "user", content }, { role: "assistant", content: "" }]);
     setPrompt(""); setToolsOpen(false); setModelOpen(false); setSending(true);
+    // Stream yang menggantung (provider diam, jaringan putus senyap) dulu membuat
+    // status "Sedang berpikir" selamanya. Sekarang ada batas waktu keras dan
+    // tombol berhenti; halaman yang di-refresh juga tidak mewarisi status ini.
+    const controller = new AbortController();
+    abortRef.current = controller;
+    let idleTimer = 0;
+    const armIdle = () => {
+      window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(() => controller.abort(new Error("Stream berhenti — tidak ada data baru dari provider selama 45 detik.")), 45_000);
+    };
+    const hardTimer = window.setTimeout(() => controller.abort(new Error("Permintaan melebihi batas 5 menit dan dihentikan.")), 5 * 60_000);
     try {
       const response = await fetch(`${API_BASE}/api/chat`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
         body: JSON.stringify({ message: content, provider: selectedModel?.provider, model: selectedModel?.id, messages: history, isFirstReply: history.length === 1 })
       });
+      armIdle();
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
         throw new Error(errorData.error || "Permintaan AI gagal.");
@@ -754,6 +782,7 @@ export default function App() {
       };
       while (true) {
         const { value, done } = await reader.read();
+        if (!done) armIdle();
         buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
         const lines = buffer.split("\n");
         buffer = lines.pop() || "";
@@ -770,8 +799,22 @@ export default function App() {
         setProviderQuota(quotaData?.quota || null);
       } catch { /* gagal refresh kuota tidak boleh menggagalkan jawaban yang sudah diterima */ }
     } catch (error) {
-      setMessages((items) => items.map((item, index) => index === items.length - 1 && item.role === "assistant" ? { ...item, content: `Gagal menghubungi AI: ${error.message}` } : item));
-    } finally { setSending(false); }
+      const reason = error?.name === "AbortError"
+        ? (controller.signal.reason instanceof Error ? controller.signal.reason.message : "Jawaban dihentikan.")
+        : (error.message || "Permintaan gagal.");
+      setMessages((items) => {
+        const last = items[items.length - 1];
+        if (!last || last.role !== "assistant") return items;
+        // Jawaban parsial dipertahankan; kegagalan ditambahkan, bukan menimpa isi.
+        const note = last.content.trim() ? `${last.content}\n\n_[Jawaban terputus: ${reason}]_` : `Gagal menghubungi AI: ${reason}`;
+        return items.map((item, index) => index === items.length - 1 ? { ...item, content: note } : item);
+      });
+    } finally {
+      window.clearTimeout(idleTimer);
+      window.clearTimeout(hardTimer);
+      if (abortRef.current === controller) abortRef.current = null;
+      setSending(false);
+    }
   }
 
   return (
@@ -869,7 +912,9 @@ export default function App() {
           </button>
 
         </div>
-        <button className="composer-send" type="submit" aria-label="Kirim pesan" disabled={!prompt.trim() || sending || !selectedModel}><SendIcon /></button>
+        {sending
+          ? <button className="composer-send is-stop" type="button" aria-label="Berhenti menjawab" title="Berhenti" onClick={() => abortRef.current?.abort(new Error("Dihentikan oleh pengguna."))}><span className="composer-stop-square" aria-hidden="true" /></button>
+          : <button className="composer-send" type="submit" aria-label="Kirim pesan" disabled={!prompt.trim() || !selectedModel}><SendIcon /></button>}
         </div>
       </form>
 

@@ -325,9 +325,12 @@ app.post("/api/chat", async (req, res) => {
     const isDesignTask = /\b(ui|ux|website|web app|landing page|dashboard|portfolio|homepage|interface|layout|component|figma|desain|tampilan|halaman|frontend|css|html)\b/.test(taskText);
     if (!message) return res.status(400).json({ error: "Pesan tidak boleh kosong." });
     if (message.length > 20_000) return res.status(413).json({ error: "Pesan terlalu panjang." });
+    const providerController = new AbortController();
+    const headerTimer = setTimeout(() => providerController.abort(new Error("Provider tidak mengirim respons selama 60 detik.")), 60_000);
     const response = await fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      signal: providerController.signal,
       body: JSON.stringify({
         model,
         stream: true,
@@ -427,16 +430,34 @@ app.post("/api/chat", async (req, res) => {
     res.setHeader("Cache-Control", "no-cache, no-transform");
     res.setHeader("Connection", "keep-alive");
     res.setHeader("X-Accel-Buffering", "no");
+    clearTimeout(headerTimer);
+    // Relay berdetak: komentar SSE tiap 15 detik menjaga koneksi tetap hidup di
+    // balik proxy, dan stream provider yang diam >90 detik diputus dengan pesan
+    // error yang jelas (bukan menggantung sampai user refresh).
+    let lastChunkAt = Date.now();
+    const heartbeat = setInterval(() => {
+      if (res.destroyed) return;
+      if (Date.now() - lastChunkAt > 90_000) {
+        clearInterval(heartbeat);
+        try { res.write(`data: ${JSON.stringify({ error: { message: "Provider berhenti mengirim data selama 90 detik. Coba lagi." } })}\n\n`); } catch {}
+        providerController.abort(new Error("Provider stream idle timeout"));
+        if (!res.destroyed) res.end();
+        return;
+      }
+      try { res.write(": ping\n\n"); } catch {}
+    }, 15_000);
     const reader = response.body.getReader();
     try {
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
+        lastChunkAt = Date.now();
         if (res.destroyed) { await reader.cancel(); break; }
         res.write(Buffer.from(value));
       }
       if (!res.destroyed) res.end();
     } finally {
+      clearInterval(heartbeat);
       reader.releaseLock();
     }
   } catch (error) {

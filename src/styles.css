@@ -319,6 +319,8 @@ button.conversation-indicator:focus-visible { outline: 2px solid rgba(107,184,19
 .composer-send svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .composer-send:not(:disabled):active { transform: scale(.92); }
 .composer-send:disabled { background: rgba(25, 47, 60, .97); color: var(--faint); cursor: default; }
+.composer-send.is-stop { background: var(--accent); color: var(--accent-ink); }
+.composer-stop-square { display: block; width: 12px; height: 12px; border-radius: 3px; background: currentColor; }
 .composer-dock.is-open .composer-send:disabled { background: var(--surface-raised); }
 
 /* pilihan model: hanya muncul di dalam kartu, di sebelah kanan tombol + */
